@@ -4,8 +4,9 @@
   "version": "${version}",
   "name": "Aetheris Client",
   "description": "A sleek Minecraft Fabric 1.21.1 PvP, HUD, and FPS optimization client by mulakshpandey.",
+  "icon": "assets/sodiumclient/icon.png",
   "authors": [
-    "Antigravity"
+    "mulakshpandey"
   ],
   "environment": "client",
   "entrypoints": {
