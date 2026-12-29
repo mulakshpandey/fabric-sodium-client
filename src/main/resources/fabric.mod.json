@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "id": "sodiumclient",
+  "version": "${version}",
+  "name": "Sodium Client",
+  "description": "A lightweight Minecraft Fabric 1.21.1 client utility and HUD mod built for Sodium.",
+  "authors": [
+    "Antigravity"
+  ],
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "com.example.sodiumclient.SodiumClientMod"
+    ]
+  },
+  "mixins": [
+    "sodiumclient.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "minecraft": "~1.21.1",
+    "java": ">=21",
+    "fabric-api": "*"
+  },
+  "suggests": {
+    "sodium": ">=0.6.0"
+  }
+}
