@@ -95,8 +95,8 @@ public final class ModuleRegistry {
                 SodiumClientMod.zoomKey, "Key", null));
 
         list.add(toggleSlider(ModuleCategory.VISUALS, "motion_blur", "Motion Blur",
-                "Real framebuffer blur before HUD pass.", c,
-                new ModuleDef.SliderSpec("Strength", 0.05, 0.75, 0.02,
+                "World blur before HUD • " + com.example.sodiumclient.render.MotionBlurRenderer.getFboStatus(), c,
+                new ModuleDef.SliderSpec("Strength", 0.15, 0.85, 0.02,
                         () -> c.motionBlurStrength,
                         v -> { c.motionBlurStrength = (float) v; c.save(); },
                         v -> Math.round(v * 100.0) + "%"),
@@ -134,7 +134,7 @@ public final class ModuleRegistry {
                         v -> Math.round(v) + "px"),
                 null, null, null, null));
 
-        // === HUD (14 real modules) ===
+        // === HUD (16 real modules) ===
         list.add(new ModuleDef(ModuleCategory.HUD, "hud_master", "HUD Master",
                 "Master switch for Aetheris overlays.",
                 true, () -> c.isEnabled("hud_master"), v -> c.setEnabled("hud_master", v),
@@ -145,8 +145,22 @@ public final class ModuleRegistry {
                 null, SodiumClientMod.toggleHudKey, "Key",
                 new ModuleDef.ActionSpec("Edit HUD Layout", () -> mc.setScreen(new HudEditorScreen(parentScreen)))));
 
+        list.add(new ModuleDef(ModuleCategory.HUD, "hud_bg_alpha", "HUD Background Alpha",
+                "0% = pure floating text with shadow.",
+                false, () -> true, v -> {},
+                new ModuleDef.SliderSpec("Alpha", 0.0, 0.90, 0.05,
+                        () -> c.hudBackgroundAlpha,
+                        v -> { c.hudBackgroundAlpha = (float) v; c.save(); },
+                        v -> Math.round(v * 100.0) + "%"),
+                null, null, null, null));
+
+        list.add(rawToggle(ModuleCategory.HUD, "hud_border", "HUD Border",
+                "Shows subtle rounded border on HUD.",
+                () -> c.hudBorder,
+                v -> { c.hudBorder = v; c.save(); }));
+
         list.add(toggle(ModuleCategory.HUD, "hud_badge", "Watermark Badge",
-                "Shows Aetheris v5.1.0 badge in HUD.", c, null));
+                "Shows Aetheris v5.1.1 badge in HUD.", c, null));
         list.add(toggle(ModuleCategory.HUD, "hud_fps", "FPS Counter",
                 "Shows live frame rate in HUD.", c, null));
         list.add(toggle(ModuleCategory.HUD, "hud_ping", "Ping Display",
@@ -281,8 +295,22 @@ public final class ModuleRegistry {
                 () -> c.themeGlobalMenus,
                 v -> { c.themeGlobalMenus = v; c.save(); }));
 
+        list.add(rawToggle(ModuleCategory.SETTINGS, "setting_menu_blur", "Menu Background Blur",
+                "Vanilla blur behind menus (OFF = higher FPS).",
+                () -> c.menuBackgroundBlur,
+                v -> { c.menuBackgroundBlur = v; c.save(); }));
+
+        list.add(new ModuleDef(ModuleCategory.SETTINGS, "setting_gui_opacity", "GUI Panel Opacity",
+                "Tune ClickGUI & menu glass translucency.",
+                false, () -> true, v -> {},
+                new ModuleDef.SliderSpec("Opacity", 0.15, 0.90, 0.02,
+                        () -> c.guiPanelOpacity,
+                        v -> { c.guiPanelOpacity = (float) v; c.save(); },
+                        v -> Math.round(v * 100.0) + "%"),
+                null, null, null, null));
+
         list.add(rawToggle(ModuleCategory.SETTINGS, "setting_mobile_safe", "Mobile-Safe Mode",
-                "Checks GL errors & safely skips bad FBO blits.",
+                "Auto-pauses Motion Blur on GL errors.",
                 () -> c.mobileSafeMode,
                 v -> {
                     c.mobileSafeMode = v;
@@ -300,7 +328,7 @@ public final class ModuleRegistry {
                 () -> mc.setScreen(new HudEditorScreen(parentScreen))));
 
         list.add(action(ModuleCategory.SETTINGS, "setting_reset", "Reset Configuration",
-                "Restores default Aetheris v5.1.0 settings.", "Reset Defaults",
+                "Restores default Aetheris v5.1.1 settings.", "Reset Defaults",
                 () -> {
                     c.resetDefaults();
                     SodiumClientMod.notifyAction(mc, "Config reset to defaults");

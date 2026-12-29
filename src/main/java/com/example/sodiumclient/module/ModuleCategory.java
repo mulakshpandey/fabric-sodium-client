@@ -4,7 +4,7 @@ public enum ModuleCategory {
     COMBAT("Combat"),
     VISUALS("Visuals"),
     HUD("HUD"),
-    PERFORMANCE("Performance"),
+    PERFORMANCE("FPS"),
     CHAT("Chat"),
     UTILITY("Utility"),
     SETTINGS("Settings");

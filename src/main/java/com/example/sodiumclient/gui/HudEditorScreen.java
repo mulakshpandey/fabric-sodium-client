@@ -7,12 +7,15 @@ import com.example.sodiumclient.ui.AetherisRender;
 import com.example.sodiumclient.ui.AetherisTheme;
 import com.example.sodiumclient.ui.widget.AetherisButton;
 import com.example.sodiumclient.ui.widget.AetherisCard;
+import com.example.sodiumclient.ui.widget.AetherisSlider;
+import com.example.sodiumclient.ui.widget.AetherisToggle;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.text.Text;
 
 /**
- * Interactive translucent HUD Layout Editor: drag, 4px-snap, resize via corner handle, and reset.
+ * Interactive translucent HUD Layout Editor: drag, 4px-snap, resize via corner handle,
+ * tune HUD background alpha & border live, and reset.
  */
 public class HudEditorScreen extends Screen {
     private enum BoxId { NONE, HUD, KEYSTROKES, ARMOR, POTION }
@@ -24,6 +27,8 @@ public class HudEditorScreen extends Screen {
     private int dragOffY = 0;
     private float startScale = 1.0f;
     private double startMouseX = 0;
+    private int styleBarX, styleBarY, styleBarW, styleBarH;
+    private int borderLabelX, borderLabelY;
 
     public HudEditorScreen() {
         this(null);
@@ -36,9 +41,41 @@ public class HudEditorScreen extends Screen {
 
     @Override
     protected void init() {
+        AetherisRender.resetFrameTimer();
         this.clearChildren();
-        int btnY = this.height - 30;
+        ClientConfig c = SodiumClientMod.CONFIG;
+
+        int btnY = this.height - 28;
         int btnW = Math.min(116, (this.width - 36) / 2);
+
+        // Compact live HUD background alpha & border bar above bottom buttons
+        styleBarW = Math.min(256, this.width - 28);
+        styleBarH = 26;
+        styleBarX = (this.width - styleBarW) / 2;
+        styleBarY = btnY - 32;
+
+        int toggleW = 30;
+        String borderLbl = "Border";
+        int lblW = this.textRenderer.getWidth(borderLbl);
+        int sliderW = Math.max(82, styleBarW - lblW - toggleW - 30);
+
+        addDrawableChild(new AetherisSlider(
+                styleBarX + 8, styleBarY + 3, sliderW, 20,
+                "HUD Bg", 0.0, 0.90, 0.05,
+                () -> c.hudBackgroundAlpha,
+                v -> { c.hudBackgroundAlpha = (float) v; c.save(); },
+                v -> Math.round(v * 100.0) + "%"
+        ));
+
+        borderLabelX = styleBarX + 14 + sliderW;
+        borderLabelY = styleBarY + 9;
+        addDrawableChild(new AetherisToggle(
+                styleBarX + styleBarW - toggleW - 8, styleBarY + 6, toggleW, 14,
+                "HUD Border",
+                () -> c.hudBorder,
+                v -> { c.hudBorder = v; c.save(); }
+        ));
+
         addDrawableChild(new AetherisButton(
                 this.width / 2 - btnW - 5, btnY, btnW, 20,
                 "Reset Layout", AetherisButton.Style.SECONDARY,
@@ -155,11 +192,8 @@ public class HudEditorScreen extends Screen {
     @Override
     public void renderBackground(DrawContext ctx, int mouseX, int mouseY, float delta) {
         // Keep game world clearly visible behind translucent editor
-        AetherisRender.fillRectGradient(ctx, 0, 0, this.width, this.height,
-                AetherisTheme.withAlpha(0xFF060913, 0.42f),
-                AetherisTheme.withAlpha(0xFF060913, 0.42f),
-                AetherisTheme.withAlpha(0xFF090616, 0.48f),
-                AetherisTheme.withAlpha(0xFF060913, 0.42f));
+        int dim = AetherisTheme.BACKDROP_DIM;
+        AetherisRender.fillRectGradient(ctx, 0, 0, this.width, this.height, dim, dim, dim, dim);
     }
 
     @Override
@@ -173,7 +207,7 @@ public class HudEditorScreen extends Screen {
         this.renderBackground(ctx, mouseX, mouseY, delta);
 
         // Top instructional pill
-        String hint = "Drag HUD cards to move (4px snap) • Drag corner dot to resize";
+        String hint = "Drag HUD cards (4px snap) • Corner dot to resize";
         int pw = AetherisCard.measurePillWidth(this.textRenderer, hint, true);
         AetherisCard.drawPill(ctx, this.textRenderer, (this.width - pw) * 0.5f, 10f, hint, true, 0.96f);
 
@@ -182,6 +216,10 @@ public class HudEditorScreen extends Screen {
         drawEditorBox(ctx, BoxId.KEYSTROKES, c, "Keystrokes", "WASD • LMB/RMB", mouseX, mouseY);
         drawEditorBox(ctx, BoxId.ARMOR, c, "Armor HUD", "Durability", mouseX, mouseY);
         drawEditorBox(ctx, BoxId.POTION, c, "Potion HUD", "Active Effects", mouseX, mouseY);
+
+        // Style bar glass container
+        AetherisCard.draw(ctx, styleBarX, styleBarY, styleBarW, styleBarH, 8f, false, false, AetherisTheme.glassPanel(), 1.0f);
+        ctx.drawTextWithShadow(this.textRenderer, "Border", borderLabelX, borderLabelY, AetherisTheme.TEXT_MUTED);
 
         for (net.minecraft.client.gui.Element el : this.children()) {
             if (el instanceof net.minecraft.client.gui.widget.ClickableWidget cw) {
@@ -194,7 +232,20 @@ public class HudEditorScreen extends Screen {
         int[] r = getBoxRect(id, c);
         boolean active = (activeBox == id);
         boolean hovered = mx >= r[0] && mx <= r[0] + r[2] && my >= r[1] && my <= r[1] + r[3];
-        AetherisCard.draw(ctx, r[0], r[1], r[2], r[3], 6f, active || hovered, true, AetherisTheme.GLASS_PANEL, 0.88f);
+
+        // Keep at least faint glass visible in editor even when HUD background alpha is 0%
+        float previewAlpha = Math.max(0.16f, AetherisRender.clamp(c.hudBackgroundAlpha, 0f, 0.90f));
+        int fillCol = AetherisTheme.withAlphaByte(AetherisTheme.GLASS_PANEL_RGB, Math.round(previewAlpha * 255f));
+        AetherisRender.flush(ctx);
+        AetherisRender.fillRoundRect(ctx, r[0], r[1], r[2], r[3], 6f, fillCol);
+        if (active || hovered) {
+            AetherisRender.drawRoundGradientBorder(ctx, r[0], r[1], r[2], r[3], 6f, 1.4f,
+                    AetherisTheme.accentPrimary(), AetherisTheme.accentSecondary(),
+                    AetherisTheme.accentSecondary(), AetherisTheme.accentPrimary());
+        } else {
+            int bCol = c.hudBorder ? AetherisTheme.INNER_BORDER : AetherisTheme.INNER_BORDER_SOFT;
+            AetherisRender.drawRoundBorder(ctx, r[0], r[1], r[2], r[3], 6f, 1.15f, bCol);
+        }
 
         String sc = String.format("%.2fx", getScale(id, c));
         ctx.drawTextWithShadow(this.textRenderer, title, r[0] + 5, r[1] + 6, AetherisTheme.TEXT_PRIMARY);

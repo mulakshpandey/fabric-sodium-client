@@ -21,23 +21,33 @@ import org.lwjgl.opengl.GL12;
 import org.lwjgl.opengl.GL30;
 
 /**
- * Feedback-loop-free framebuffer accumulation Motion Blur renderer for PC and Zalith/MobileGlues/LTW.
- * Strictly executes after renderWorld and before HUD rendering, with exact 0..1 QUAD UVs,
- * GL_CLAMP_TO_EDGE + GL_LINEAR filtering, glBlitFramebuffer copy, full GL state restoration,
- * and Mobile-Safe Mode GL error checking.
+ * Dual-quad half-resolution Motion Blur renderer built specifically for PC + Android/Zalith
+ * (MobileGlues/LTW). Avoids glBlitFramebuffer entirely and reports live FBO status.
  */
 public final class MotionBlurRenderer {
     private static SimpleFramebuffer prevFrame;
-    private static int lastW = -1;
-    private static int lastH = -1;
+    private static int lastPrevW = -1;
+    private static int lastPrevH = -1;
     private static boolean initialized = false;
+    private static boolean hadGuiOpen = false;
     private static boolean pausedByGlError = false;
-    private static final int[] PREV_VIEWPORT = new int[4];
+    private static volatile String fboStatus = "FBO: OFF";
 
     private MotionBlurRenderer() {}
 
+    public static String getFboStatus() {
+        if (SodiumClientMod.CONFIG == null || !SodiumClientMod.CONFIG.isEnabled("motion_blur")) {
+            return "FBO: OFF";
+        }
+        return fboStatus;
+    }
+
     public static void resetErrorPause() {
         pausedByGlError = false;
+        initialized = false;
+        if (SodiumClientMod.CONFIG != null && !SodiumClientMod.CONFIG.isEnabled("motion_blur")) {
+            fboStatus = "FBO: OFF";
+        }
     }
 
     public static void release() {
@@ -45,21 +55,24 @@ public final class MotionBlurRenderer {
             prevFrame.delete();
             prevFrame = null;
         }
-        lastW = -1;
-        lastH = -1;
+        lastPrevW = -1;
+        lastPrevH = -1;
         initialized = false;
         pausedByGlError = false;
+        fboStatus = "FBO: OFF";
     }
 
     public static void render(MinecraftClient client) {
-        if (client == null || client.world == null || client.player == null || !SodiumClientMod.CONFIG.isEnabled("motion_blur")) {
-            if (prevFrame != null) {
+        if (client == null || client.world == null || client.player == null
+                || !SodiumClientMod.CONFIG.isEnabled("motion_blur")) {
+            if (prevFrame != null || !"FBO: OFF".equals(fboStatus)) {
                 release();
             }
             return;
         }
 
-        if (pausedByGlError && SodiumClientMod.CONFIG.mobileSafeMode) {
+        boolean mobileSafe = SodiumClientMod.CONFIG.mobileSafeMode;
+        if (pausedByGlError && mobileSafe) {
             return;
         }
 
@@ -68,28 +81,27 @@ public final class MotionBlurRenderer {
             return;
         }
 
-        int winW = client.getWindow().getFramebufferWidth();
-        int winH = client.getWindow().getFramebufferHeight();
-        int w = Math.min(winW, main.textureWidth);
-        int h = Math.min(winH, main.textureHeight);
-        if (w <= 0 || h <= 0) {
+        int mainW = Math.min(client.getWindow().getFramebufferWidth(), main.textureWidth);
+        int mainH = Math.min(client.getWindow().getFramebufferHeight(), main.textureHeight);
+        if (mainW <= 0 || mainH <= 0) {
             return;
         }
 
-        boolean mobileSafe = SodiumClientMod.CONFIG.mobileSafeMode;
-        if (mobileSafe) {
-            // Drain unrelated pre-existing GL errors so we only react to our own FBO/blit errors
-            while (GL11.glGetError() != GL11.GL_NO_ERROR) {
-                // discard stale error flags
-            }
+        // Half-resolution accumulation buffer: smoother blur and lower mobile GPU fill cost
+        int prevW = Math.max(1, mainW / 2);
+        int prevH = Math.max(1, mainH / 2);
+
+        // Drain stale unrelated GL errors before allocating or drawing
+        while (GL11.glGetError() != GL11.GL_NO_ERROR) {
+            // discard unrelated pre-existing errors
         }
 
-        // Allocate/resize dedicated prevFrame only when framebuffer dimensions change
-        if (prevFrame == null || winW != lastW || winH != lastH || prevFrame.textureWidth != w || prevFrame.textureHeight != h) {
+        // Allocate/resize half-res prevFrame only when dimensions change
+        if (prevFrame == null || prevW != lastPrevW || prevH != lastPrevH) {
             if (prevFrame != null) {
                 prevFrame.delete();
             }
-            prevFrame = new SimpleFramebuffer(w, h, false, MinecraftClient.IS_SYSTEM_MAC);
+            prevFrame = new SimpleFramebuffer(prevW, prevH, false, MinecraftClient.IS_SYSTEM_MAC);
             prevFrame.setClearColor(0f, 0f, 0f, 0f);
             prevFrame.clear(MinecraftClient.IS_SYSTEM_MAC);
 
@@ -100,15 +112,29 @@ public final class MotionBlurRenderer {
             GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, GL12.GL_CLAMP_TO_EDGE);
             GlStateManager._bindTexture(0);
 
-            lastW = winW;
-            lastH = winH;
+            // Verify FBO completeness immediately
+            prevFrame.beginWrite(false);
+            int status = GL30.glCheckFramebufferStatus(GL30.GL_FRAMEBUFFER);
+            main.beginWrite(false);
+
+            lastPrevW = prevW;
+            lastPrevH = prevH;
             initialized = false;
             pausedByGlError = false;
-            main.beginWrite(false);
+
+            if (status != GL30.GL_FRAMEBUFFER_COMPLETE) {
+                fboStatus = String.format("FBO: ERR 0x%04X", status);
+                if (mobileSafe) {
+                    pausedByGlError = true;
+                }
+                return;
+            }
         }
 
-        // Backup viewport, projection matrix, and modelView stack before touching GL state
-        GL11.glGetIntegerv(GL11.GL_VIEWPORT, PREV_VIEWPORT);
+        boolean guiOpenNow = (client.currentScreen != null);
+        boolean guiJustClosed = hadGuiOpen && !guiOpenNow;
+        hadGuiOpen = guiOpenNow;
+
         RenderSystem.backupProjectionMatrix();
         Matrix4fStack mvStack = RenderSystem.getModelViewStack();
         mvStack.pushMatrix();
@@ -116,63 +142,37 @@ public final class MotionBlurRenderer {
         RenderSystem.applyModelViewMatrix();
 
         try {
-            if (!initialized) {
-                // First frame after alloc/resize: seed prevFrame without blending garbage
-                copyMainToPrev(main, w, h);
+            RenderSystem.disableDepthTest();
+            RenderSystem.depthMask(false);
+            RenderSystem.disableCull();
+            RenderSystem.setShader(GameRenderer::getPositionTexColorProgram);
+            RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
+
+            if (!initialized || guiJustClosed) {
+                // First frame after enable, resize, or closing a GUI: seed prevFrame (blend OFF)
+                drawFullscreenQuad(prevFrame, prevW, prevH, main.getColorAttachment(), 255, false);
                 initialized = true;
             } else {
-                // Step 1: Blend prevFrame onto main using identity 2D ortho projection and 0..1 QUAD UVs
-                float blurStrength = Math.max(0.05f, Math.min(0.75f, SodiumClientMod.CONFIG.motionBlurStrength));
+                // Pass 1: Blend half-res prevFrame onto main (higher blurStrength = stronger ghosting)
+                float blurStrength = Math.max(0.15f, Math.min(0.85f, SodiumClientMod.CONFIG.motionBlurStrength));
                 int alphaByte = Math.round(blurStrength * 255.0f);
+                drawFullscreenQuad(main, mainW, mainH, prevFrame.getColorAttachment(), alphaByte, true);
 
-                main.beginWrite(true);
-                RenderSystem.viewport(0, 0, w, h);
-                Matrix4f ortho = new Matrix4f().setOrtho(0.0f, (float) w, (float) h, 0.0f, -1.0f, 1.0f);
-                RenderSystem.setProjectionMatrix(ortho, VertexSorter.BY_Z);
-
-                RenderSystem.disableDepthTest();
-                RenderSystem.depthMask(false);
-                RenderSystem.disableCull();
-                RenderSystem.enableBlend();
-                RenderSystem.blendFunc(GlStateManager.SrcFactor.SRC_ALPHA, GlStateManager.DstFactor.ONE_MINUS_SRC_ALPHA);
-                RenderSystem.setShader(GameRenderer::getPositionTexColorProgram);
-                RenderSystem.setShaderTexture(0, prevFrame.getColorAttachment());
-                RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
-
-                BufferBuilder buf = Tessellator.getInstance().begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_TEXTURE_COLOR);
-                // Exact 4 vertices in 2D top-down ortho -> OpenGL bottom-up texture UVs
-                buf.vertex(0.0f, (float) h, 0.0f).texture(0.0f, 0.0f).color(255, 255, 255, alphaByte);
-                buf.vertex((float) w, (float) h, 0.0f).texture(1.0f, 0.0f).color(255, 255, 255, alphaByte);
-                buf.vertex((float) w, 0.0f, 0.0f).texture(1.0f, 1.0f).color(255, 255, 255, alphaByte);
-                buf.vertex(0.0f, 0.0f, 0.0f).texture(0.0f, 1.0f).color(255, 255, 255, alphaByte);
-                BuiltBuffer built = buf.endNullable();
-                if (built != null) {
-                    BufferRenderer.drawWithGlobalProgram(built);
-                }
-
-                // Strictly unbind prevFrame texture before blitting into prevFrame
-                RenderSystem.setShaderTexture(0, 0);
-                GlStateManager._bindTexture(0);
-
-                // Step 2: Copy newly blended main framebuffer into prevFrame via glBlitFramebuffer
-                if (!mobileSafe || GL11.glGetError() == GL11.GL_NO_ERROR) {
-                    copyMainToPrev(main, w, h);
-                } else {
-                    pausedByGlError = true;
-                    SodiumClientMod.LOGGER.warn("Aetheris Motion Blur paused after GL error during draw (Mobile-Safe Mode).");
-                }
+                // Pass 2: Copy newly blended main into half-res prevFrame (blend OFF, alpha = 1.0f)
+                drawFullscreenQuad(prevFrame, prevW, prevH, main.getColorAttachment(), 255, false);
             }
 
-            if (mobileSafe && !pausedByGlError) {
-                int postErr = GL11.glGetError();
-                if (postErr != GL11.GL_NO_ERROR) {
+            int err = GL11.glGetError();
+            if (err != GL11.GL_NO_ERROR) {
+                fboStatus = String.format("FBO: ERR 0x%04X", err);
+                if (mobileSafe) {
                     pausedByGlError = true;
-                    SodiumClientMod.LOGGER.warn("Aetheris Motion Blur paused after GL error 0x{} during blit (Mobile-Safe Mode).",
-                            Integer.toHexString(postErr));
+                    SodiumClientMod.LOGGER.warn("Motion Blur paused in Mobile-Safe Mode ({})", fboStatus);
                 }
+            } else {
+                fboStatus = "FBO: OK";
             }
         } finally {
-            // Step 3: Always restore all GL/RenderSystem state cleanly
             RenderSystem.setShaderTexture(0, 0);
             GlStateManager._bindTexture(0);
             RenderSystem.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
@@ -185,20 +185,47 @@ public final class MotionBlurRenderer {
             RenderSystem.applyModelViewMatrix();
             RenderSystem.restoreProjectionMatrix();
 
-            GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, 0);
-            GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, 0);
             main.beginWrite(false);
-            RenderSystem.viewport(PREV_VIEWPORT[0], PREV_VIEWPORT[1], PREV_VIEWPORT[2], PREV_VIEWPORT[3]);
+            RenderSystem.viewport(0, 0, mainW, mainH);
         }
     }
 
-    private static void copyMainToPrev(Framebuffer main, int w, int h) {
+    private static void drawFullscreenQuad(Framebuffer target, int targetW, int targetH,
+                                           int sourceTexId, int alphaByte, boolean blend) {
         RenderSystem.setShaderTexture(0, 0);
         GlStateManager._bindTexture(0);
-        GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, main.fbo);
-        GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, prevFrame.fbo);
-        GL30.glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL11.GL_COLOR_BUFFER_BIT, GL11.GL_NEAREST);
-        GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, 0);
-        GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, 0);
+
+        target.beginWrite(false);
+        RenderSystem.viewport(0, 0, targetW, targetH);
+        Matrix4f ortho = new Matrix4f().setOrtho(0.0f, (float) targetW, (float) targetH, 0.0f, -1.0f, 1.0f);
+        RenderSystem.setProjectionMatrix(ortho, VertexSorter.BY_Z);
+
+        if (blend) {
+            RenderSystem.enableBlend();
+            RenderSystem.blendFunc(GlStateManager.SrcFactor.SRC_ALPHA, GlStateManager.DstFactor.ONE_MINUS_SRC_ALPHA);
+        } else {
+            RenderSystem.disableBlend();
+        }
+
+        RenderSystem.setShaderTexture(0, sourceTexId);
+        GlStateManager._bindTexture(sourceTexId);
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_LINEAR);
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_LINEAR);
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL12.GL_CLAMP_TO_EDGE);
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, GL12.GL_CLAMP_TO_EDGE);
+
+        BufferBuilder buf = Tessellator.getInstance().begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_TEXTURE_COLOR);
+        // Exact 0..1 UVs matching top-down ortho -> OpenGL bottom-up texture orientation
+        buf.vertex(0.0f, (float) targetH, 0.0f).texture(0.0f, 0.0f).color(255, 255, 255, alphaByte);
+        buf.vertex((float) targetW, (float) targetH, 0.0f).texture(1.0f, 0.0f).color(255, 255, 255, alphaByte);
+        buf.vertex((float) targetW, 0.0f, 0.0f).texture(1.0f, 1.0f).color(255, 255, 255, alphaByte);
+        buf.vertex(0.0f, 0.0f, 0.0f).texture(0.0f, 1.0f).color(255, 255, 255, alphaByte);
+        BuiltBuffer built = buf.endNullable();
+        if (built != null) {
+            BufferRenderer.drawWithGlobalProgram(built);
+        }
+
+        RenderSystem.setShaderTexture(0, 0);
+        GlStateManager._bindTexture(0);
     }
 }

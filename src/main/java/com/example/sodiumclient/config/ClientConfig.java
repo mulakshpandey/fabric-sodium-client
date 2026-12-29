@@ -29,7 +29,9 @@ public class ClientConfig {
     public boolean customSplashScreen = true;
     public boolean customPauseMenu = true;
     public boolean themeGlobalMenus = true;
-    public boolean mobileSafeMode = true;
+    public boolean menuBackgroundBlur = false;
+    public float guiPanelOpacity = 0.42f; // 0.15..0.90
+    public boolean mobileSafeMode = false;
     public String themePreset = "Obsidian Cyan";
     public String capeStyle = "Obsidian Cyan";
 
@@ -37,6 +39,8 @@ public class ClientConfig {
     public int hudX = 8;
     public int hudY = 8;
     public float hudScale = 1.0f;
+    public float hudBackgroundAlpha = 0.0f; // 0.0..0.90 (default 0% transparent floating text)
+    public boolean hudBorder = false;
 
     public int keystrokesX = 8;
     public int keystrokesY = 128;
@@ -56,7 +60,7 @@ public class ClientConfig {
     public float handItemScale = 0.72f;
     public double zoomFovMultiplier = 0.25;
     public String zoomMode = "Hold"; // Hold | Toggle
-    public float motionBlurStrength = 0.28f; // 0.05..0.75
+    public float motionBlurStrength = 0.55f; // 0.15..0.85
     public int customTime = 6000;
     public float crosshairSize = 5.0f;
     public float crosshairGap = 2.0f;
@@ -103,9 +107,13 @@ public class ClientConfig {
         this.customSplashScreen = fresh.customSplashScreen;
         this.customPauseMenu = fresh.customPauseMenu;
         this.themeGlobalMenus = fresh.themeGlobalMenus;
+        this.menuBackgroundBlur = fresh.menuBackgroundBlur;
+        this.guiPanelOpacity = fresh.guiPanelOpacity;
         this.mobileSafeMode = fresh.mobileSafeMode;
         this.themePreset = fresh.themePreset;
         this.capeStyle = fresh.capeStyle;
+        this.hudBackgroundAlpha = fresh.hudBackgroundAlpha;
+        this.hudBorder = fresh.hudBorder;
         resetHudLayout();
         this.lowFireOffset = fresh.lowFireOffset;
         this.lowShieldOffset = fresh.lowShieldOffset;
@@ -148,6 +156,8 @@ public class ClientConfig {
         if (zoomMode == null || (!zoomMode.equals("Hold") && !zoomMode.equals("Toggle"))) zoomMode = "Hold";
         if (modules == null) modules = new LinkedHashMap<>();
 
+        guiPanelOpacity = Math.max(0.15f, Math.min(0.90f, guiPanelOpacity));
+        hudBackgroundAlpha = Math.max(0.0f, Math.min(0.90f, hudBackgroundAlpha));
         hudScale = Math.max(0.7f, Math.min(1.6f, hudScale));
         keystrokesScale = Math.max(0.7f, Math.min(1.6f, keystrokesScale));
         armorScale = Math.max(0.7f, Math.min(1.6f, armorScale));
@@ -156,7 +166,7 @@ public class ClientConfig {
         lowShieldOffset = Math.max(-0.60f, Math.min(0.0f, lowShieldOffset));
         handItemScale = Math.max(0.40f, Math.min(1.20f, handItemScale));
         zoomFovMultiplier = Math.max(0.10, Math.min(0.75, zoomFovMultiplier));
-        motionBlurStrength = Math.max(0.05f, Math.min(0.75f, motionBlurStrength));
+        motionBlurStrength = Math.max(0.15f, Math.min(0.85f, motionBlurStrength));
         customTime = ((customTime % 24000) + 24000) % 24000;
         crosshairSize = Math.max(2f, Math.min(12f, crosshairSize));
         crosshairGap = Math.max(0f, Math.min(8f, crosshairGap));

@@ -54,6 +54,7 @@ public abstract class GameMenuScreenMixin extends Screen {
         }
         this.clearChildren();
         aetheris$fade = 0f;
+        AetherisRender.resetFrameTimer();
 
         aetheris$wide = this.width >= 490;
 
@@ -153,6 +154,9 @@ public abstract class GameMenuScreenMixin extends Screen {
             super.renderBackground(ctx, mouseX, mouseY, delta);
             return;
         }
+        if (SodiumClientMod.CONFIG.menuBackgroundBlur) {
+            super.applyBlur(delta);
+        }
         AetherisRender.drawAmbientBackdrop(ctx, this.width, this.height, true);
     }
 
@@ -171,15 +175,17 @@ public abstract class GameMenuScreenMixin extends Screen {
         ci.cancel();
 
         AetherisRender.beginFrame();
-        aetheris$fade = AetherisRender.lerp(aetheris$fade, 1.0f, 12f);
+        aetheris$fade = AetherisRender.smooth(aetheris$fade, 1.0f, 22.0f, 0.005f);
         float alpha = AetherisRender.easeOutCubic(aetheris$fade);
 
         // Background FIRST
         this.renderBackground(ctx, mouseX, mouseY, delta);
 
+        int panelFill = AetherisTheme.glassPanel();
+
         // Center Pause Glass Card
         AetherisCard.draw(ctx, aetheris$cx, aetheris$cy, aetheris$cw, aetheris$ch,
-                10f, false, true, AetherisTheme.GLASS_PANEL, alpha);
+                10f, false, true, panelFill, alpha);
         ctx.drawCenteredTextWithShadow(this.textRenderer,
                 "§b§lAETHERIS §fPAUSED",
                 aetheris$cx + aetheris$cw / 2, aetheris$cy + 10,
@@ -187,7 +193,7 @@ public abstract class GameMenuScreenMixin extends Screen {
 
         // Footer version credit
         ctx.drawCenteredTextWithShadow(this.textRenderer,
-                "v5.1.0 • By " + SodiumClientMod.CONFIG.creditName,
+                "v5.1.1 • By " + SodiumClientMod.CONFIG.creditName,
                 aetheris$cx + aetheris$cw / 2, aetheris$cy + aetheris$ch - 14,
                 AetherisTheme.withAlpha(AetherisTheme.TEXT_DIM, alpha));
 
@@ -207,7 +213,7 @@ public abstract class GameMenuScreenMixin extends Screen {
 
         if (aetheris$wide) {
             AetherisCard.draw(ctx, aetheris$lx, aetheris$ly, aetheris$lw, aetheris$lh,
-                    9f, false, true, AetherisTheme.GLASS_PANEL, alpha);
+                    9f, false, true, panelFill, alpha);
             ctx.drawTextWithShadow(this.textRenderer, "§b§lQuick Stats", aetheris$lx + 10, aetheris$ly + 10,
                     AetherisTheme.withAlpha(AetherisTheme.TEXT_PRIMARY, alpha));
             drawStatRow(ctx, aetheris$lx, aetheris$ly + 28, aetheris$lw, "FPS", String.valueOf(fps), alpha);
@@ -219,7 +225,7 @@ public abstract class GameMenuScreenMixin extends Screen {
             drawStatRow(ctx, aetheris$lx, aetheris$ly + 96, aetheris$lw, "RAM", used + " MB", alpha);
 
             AetherisCard.draw(ctx, aetheris$rx, aetheris$ry, aetheris$rw, aetheris$rh,
-                    9f, false, true, AetherisTheme.GLASS_PANEL, alpha);
+                    9f, false, true, panelFill, alpha);
             ctx.drawTextWithShadow(this.textRenderer, "§d§lQuick Toggles", aetheris$rx + 10, aetheris$ry + 10,
                     AetherisTheme.withAlpha(AetherisTheme.TEXT_PRIMARY, alpha));
             String[] labels = {"Fullbright", "Motion Blur", "Toggle Sprint", "Zoom", "Keystrokes"};
@@ -230,7 +236,7 @@ public abstract class GameMenuScreenMixin extends Screen {
         } else {
             String compactStats = "FPS " + fps + " • " + pingStr + " • " + session;
             AetherisCard.draw(ctx, aetheris$lx, aetheris$ly, aetheris$lw, aetheris$lh,
-                    7f, false, true, AetherisTheme.GLASS_PANEL, alpha);
+                    7f, false, true, panelFill, alpha);
             ctx.drawCenteredTextWithShadow(this.textRenderer, compactStats,
                     aetheris$lx + aetheris$lw / 2, aetheris$ly + 8,
                     AetherisTheme.withAlpha(AetherisTheme.TEXT_PRIMARY, alpha));

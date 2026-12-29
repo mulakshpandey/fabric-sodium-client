@@ -97,7 +97,7 @@ public class AetherisButton extends ClickableWidget {
     @Override
     protected void renderWidget(DrawContext ctx, int mouseX, int mouseY, float delta) {
         float target = (this.active && this.isHovered()) ? 1f : 0f;
-        hoverAnim = AetherisRender.lerp(hoverAnim, target, 14f);
+        hoverAnim = AetherisRender.smooth(hoverAnim, target, 24.0f, 0.005f);
 
         float scale = 1.0f + hoverAnim * 0.016f;
         float w = this.getWidth() * scale;

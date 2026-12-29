@@ -78,7 +78,7 @@ public class AetherisSlider extends ClickableWidget {
 
     @Override
     protected void renderWidget(DrawContext ctx, int mouseX, int mouseY, float delta) {
-        hoverAnim = AetherisRender.lerp(hoverAnim, (this.isHovered() || this.dragging) ? 1f : 0f, 14f);
+        hoverAnim = AetherisRender.smooth(hoverAnim, (this.isHovered() || this.dragging) ? 1f : 0f, 24.0f, 0.005f);
 
         float x = this.getX();
         float y = this.getY();

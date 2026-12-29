@@ -5,7 +5,6 @@ import com.example.sodiumclient.config.ClientConfig;
 import com.example.sodiumclient.gui.HudEditorScreen;
 import com.example.sodiumclient.ui.AetherisRender;
 import com.example.sodiumclient.ui.AetherisTheme;
-import com.example.sodiumclient.ui.widget.AetherisCard;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
@@ -14,17 +13,21 @@ import net.minecraft.client.network.PlayerListEntry;
 import net.minecraft.client.render.RenderTickCounter;
 import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.item.ItemStack;
-import net.minecraft.util.math.Direction;
 
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 
 /**
- * Vector-styled obsidian HUD overlays for Aetheris Client v5.0.
- * Zero DrawContext.fill boxes; uses AetherisRender rounded glass cards and live animations.
+ * Vector-styled obsidian HUD overlays for Aetheris Client v5.1.1.
+ * Defaults to 0% background fill (pure floating shadowed text) with configurable alpha and border.
  */
 public class HudOverlay implements HudRenderCallback {
+    private static final String[] COMPASS_16 = {
+            "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW",
+            "N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE"
+    };
+
     private static int lastHudW = 112;
     private static int lastHudH = 54;
     private static int lastArmorW = 54;
@@ -56,6 +59,33 @@ public class HudOverlay implements HudRenderCallback {
 
     public static int resolvePotionY(ClientConfig c, int screenH) {
         return AetherisRender.clampInt(c.potionY, 0, Math.max(0, screenH - 24));
+    }
+
+    private static void drawHudPanel(DrawContext ctx, float x, float y, float w, float h, float r,
+                                     boolean accentTop, ClientConfig c) {
+        float bgAlpha = AetherisRender.clamp(c.hudBackgroundAlpha, 0f, 0.90f);
+        boolean border = c.hudBorder;
+        if (bgAlpha <= 0.005f && !border) {
+            return;
+        }
+        AetherisRender.flush(ctx);
+        if (bgAlpha > 0.005f) {
+            int shadowA = Math.min(0x48, Math.round(0x3A * (bgAlpha / 0.42f)));
+            AetherisRender.fillRoundShadow(ctx, x, y, w, h, r, 6f,
+                    AetherisTheme.withAlphaByte(0x000000, shadowA));
+            AetherisRender.fillRoundRect(ctx, x, y, w, h, r,
+                    AetherisTheme.withAlphaByte(AetherisTheme.GLASS_PANEL_RGB, Math.round(bgAlpha * 255f)));
+        }
+        if (border) {
+            AetherisRender.drawRoundBorder(ctx, x, y, w, h, r, 1.15f, AetherisTheme.INNER_BORDER);
+            if (accentTop) {
+                float barW = Math.max(20f, w - r * 2f - 4f);
+                float barX = x + (w - barW) * 0.5f;
+                AetherisRender.fillRoundGradient(ctx, barX, y + 1.0f, barW, 1.8f, 0.9f,
+                        AetherisTheme.accentPrimary(), AetherisTheme.accentSecondary(),
+                        AetherisTheme.accentSecondary(), AetherisTheme.accentPrimary());
+            }
+        }
     }
 
     @Override
@@ -92,7 +122,7 @@ public class HudOverlay implements HudRenderCallback {
             ctx.getMatrices().translate(hx, hy, 0f);
             ctx.getMatrices().scale(c.hudScale, c.hudScale, 1f);
 
-            AetherisCard.draw(ctx, 0, 0, lastHudW, lastHudH, 6f, false, true, AetherisTheme.GLASS_PANEL, 0.94f);
+            drawHudPanel(ctx, 0, 0, lastHudW, lastHudH, 6f, true, c);
             int ly = 6;
             for (String line : lines) {
                 ctx.drawTextWithShadow(tr, line, 7, ly, AetherisTheme.TEXT_PRIMARY);
@@ -121,13 +151,13 @@ public class HudOverlay implements HudRenderCallback {
             ctx.getMatrices().translate(kx, ky, 0f);
             ctx.getMatrices().scale(c.keystrokesScale, c.keystrokesScale, 1f);
 
-            drawKeyBox(ctx, tr, 22, 0, 20, 20, "W", mc.options.forwardKey.isPressed());
-            drawKeyBox(ctx, tr, 0, 22, 20, 20, "A", mc.options.leftKey.isPressed());
-            drawKeyBox(ctx, tr, 22, 22, 20, 20, "S", mc.options.backKey.isPressed());
-            drawKeyBox(ctx, tr, 44, 22, 20, 20, "D", mc.options.rightKey.isPressed());
-            drawKeyBox(ctx, tr, 0, 44, 31, 16, "LMB", mc.options.attackKey.isPressed());
-            drawKeyBox(ctx, tr, 33, 44, 31, 16, "RMB", mc.options.useKey.isPressed());
-            drawKeyBox(ctx, tr, 0, 62, 64, 12, "───", mc.options.jumpKey.isPressed());
+            drawKeyBox(ctx, tr, 22, 0, 20, 20, "W", mc.options.forwardKey.isPressed(), c);
+            drawKeyBox(ctx, tr, 0, 22, 20, 20, "A", mc.options.leftKey.isPressed(), c);
+            drawKeyBox(ctx, tr, 22, 22, 20, 20, "S", mc.options.backKey.isPressed(), c);
+            drawKeyBox(ctx, tr, 44, 22, 20, 20, "D", mc.options.rightKey.isPressed(), c);
+            drawKeyBox(ctx, tr, 0, 44, 31, 16, "LMB", mc.options.attackKey.isPressed(), c);
+            drawKeyBox(ctx, tr, 33, 44, 31, 16, "RMB", mc.options.useKey.isPressed(), c);
+            drawKeyBox(ctx, tr, 0, 62, 64, 12, "───", mc.options.jumpKey.isPressed(), c);
 
             ctx.getMatrices().pop();
         }
@@ -148,7 +178,7 @@ public class HudOverlay implements HudRenderCallback {
                 ctx.getMatrices().translate(ax, ay, 0f);
                 ctx.getMatrices().scale(c.armorScale, c.armorScale, 1f);
 
-                AetherisCard.draw(ctx, 0, 0, lastArmorW, lastArmorH, 6f, false, false, AetherisTheme.GLASS_PANEL, 0.90f);
+                drawHudPanel(ctx, 0, 0, lastArmorW, lastArmorH, 6f, false, c);
                 int iy = 3;
                 for (int i = armor.size() - 1; i >= 0; i--) {
                     ItemStack stack = armor.get(i);
@@ -189,7 +219,7 @@ public class HudOverlay implements HudRenderCallback {
                 ctx.getMatrices().translate(px, py, 0f);
                 ctx.getMatrices().scale(c.potionScale, c.potionScale, 1f);
 
-                AetherisCard.draw(ctx, 0, 0, lastPotionW, lastPotionH, 6f, false, true, AetherisTheme.GLASS_PANEL, 0.90f);
+                drawHudPanel(ctx, 0, 0, lastPotionW, lastPotionH, 6f, true, c);
                 int ry = 5;
                 for (String row : plines) {
                     ctx.drawTextWithShadow(tr, row, 7, ry, AetherisTheme.TEXT_PRIMARY);
@@ -204,8 +234,8 @@ public class HudOverlay implements HudRenderCallback {
         List<String> lines = new ArrayList<>();
         if (c.isEnabled("hud_badge")) {
             lines.add(SodiumClientMod.sodiumLoaded
-                    ? "§bAetheris §7v5.1.0 §8• §aSodium"
-                    : "§bAetheris §7v5.1.0 §8• §eFabric");
+                    ? "§bAetheris §7v5.1.1 §8• §aSodium"
+                    : "§bAetheris §7v5.1.1 §8• §eFabric");
         }
         if (c.isEnabled("hud_fps")) {
             lines.add("§7FPS §f" + mc.getCurrentFps());
@@ -229,9 +259,10 @@ public class HudOverlay implements HudRenderCallback {
                     mc.player.getX(), mc.player.getY(), mc.player.getZ()));
         }
         if (c.isEnabled("hud_compass") && mc.player != null) {
-            Direction d = mc.player.getHorizontalFacing();
+            // Minecraft yaw: 0=S, 90=W, 180=N, 270=E -> 16-point sector (205 deg = NNE)
             float yaw = ((mc.player.getYaw() % 360f) + 360f) % 360f;
-            lines.add(String.format("§7Dir §f%s §8(%.0f°)", d.getName().toUpperCase(), yaw));
+            int sector = (int) Math.floor(((yaw + 11.25f) % 360f) / 22.5f) & 15;
+            lines.add(String.format("§7Dir §f%s §8(%.0f°)", COMPASS_16[sector], yaw));
         }
         if (c.isEnabled("hud_speed") && mc.player != null) {
             double dx = mc.player.getX() - mc.player.prevX;
@@ -257,12 +288,15 @@ public class HudOverlay implements HudRenderCallback {
     }
 
     private static void drawKeyBox(DrawContext ctx, TextRenderer tr, int x, int y, int w, int h,
-                                   String label, boolean pressed) {
-        AetherisRender.flush(ctx);
-        int bg = pressed ? AetherisTheme.withAlpha(AetherisTheme.accentPrimary(), 0.72f) : AetherisTheme.GLASS_PANEL;
-        AetherisRender.fillRoundRect(ctx, x, y, w, h, 4.5f, bg);
-        int border = pressed ? AetherisTheme.TEXT_PRIMARY : AetherisTheme.INNER_BORDER;
-        AetherisRender.drawRoundBorder(ctx, x, y, w, h, 4.5f, 1.1f, border);
+                                   String label, boolean pressed, ClientConfig c) {
+        if (pressed) {
+            AetherisRender.flush(ctx);
+            AetherisRender.fillRoundRect(ctx, x, y, w, h, 4.5f,
+                    AetherisTheme.withAlpha(AetherisTheme.accentPrimary(), 0.72f));
+            AetherisRender.drawRoundBorder(ctx, x, y, w, h, 4.5f, 1.1f, AetherisTheme.TEXT_PRIMARY);
+        } else {
+            drawHudPanel(ctx, x, y, w, h, 4.5f, false, c);
+        }
         int tx = x + (w - tr.getWidth(label)) / 2;
         int ty = y + (h - 8) / 2;
         ctx.drawTextWithShadow(tr, label, tx, ty, pressed ? 0xFF060913 : AetherisTheme.TEXT_PRIMARY);

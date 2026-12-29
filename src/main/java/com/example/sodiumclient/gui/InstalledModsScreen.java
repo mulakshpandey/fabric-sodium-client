@@ -42,6 +42,7 @@ public class InstalledModsScreen extends Screen {
 
     @Override
     protected void init() {
+        AetherisRender.resetFrameTimer();
         this.clearChildren();
         int panelW = Math.min(480, this.width - 24);
         int panelX = (this.width - panelW) / 2;
@@ -96,7 +97,7 @@ public class InstalledModsScreen extends Screen {
         int panelH = this.height - 32;
 
         // Step 2: Glass panel, header, search box
-        AetherisCard.draw(ctx, panelX, panelY, panelW, panelH, 10f, false, true);
+        AetherisCard.draw(ctx, panelX, panelY, panelW, panelH, 10f, false, true, AetherisTheme.glassPanel(), 1.0f);
         ctx.drawCenteredTextWithShadow(this.textRenderer,
                 "§b§lINSTALLED MODS §8• §7" + allMods.size() + " Loaded",
                 this.width / 2, panelY + 12, AetherisTheme.TEXT_PRIMARY);
@@ -130,7 +131,7 @@ public class InstalledModsScreen extends Screen {
         int y = listTop - (int) Math.round(scrollY);
         for (ModMetadata m : filtered) {
             if (y + rowH >= listTop && y <= listBottom) {
-                AetherisCard.draw(ctx, panelX + 12, y, panelW - 24, rowH, 6f, false, false, AetherisTheme.GLASS_CARD, 0.94f);
+                AetherisCard.draw(ctx, panelX + 12, y, panelW - 24, rowH, 6f, false, false, AetherisTheme.glassCard(), 1.0f);
                 String name = this.textRenderer.trimToWidth(m.getName(), panelW - 120);
                 String ver = "v" + m.getVersion().getFriendlyString();
                 ctx.drawTextWithShadow(this.textRenderer, name, panelX + 20, y + 6, AetherisTheme.TEXT_PRIMARY);

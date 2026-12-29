@@ -89,7 +89,7 @@ public abstract class SplashOverlayMixin {
                 AetherisTheme.withAlpha(AetherisTheme.TEXT_PRIMARY, fadeOut), shadowCol);
 
         float subY = titleY + 7f * titleScale + 7f;
-        SplashBitmapFont.drawCentered(ctx, "FABRIC 1.21.1 • v5.1.0", cx, subY, subScale,
+        SplashBitmapFont.drawCentered(ctx, "FABRIC 1.21.1 • v5.1.1", cx, subY, subScale,
                 AetherisTheme.withAlpha(AetherisTheme.TEXT_MUTED, fadeOut), shadowCol);
 
         float creditY = subY + 7f * subScale + 6f;

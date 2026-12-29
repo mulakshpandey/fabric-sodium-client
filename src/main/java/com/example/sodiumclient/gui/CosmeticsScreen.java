@@ -40,6 +40,7 @@ public class CosmeticsScreen extends Screen {
     protected void init() {
         this.clearChildren();
         fadeAnim = 0f;
+        AetherisRender.resetFrameTimer();
 
         ClientConfig c = SodiumClientMod.CONFIG;
         panelW = Math.max(250, Math.min(540, this.width - 24));
@@ -150,16 +151,16 @@ public class CosmeticsScreen extends Screen {
     @Override
     public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
         AetherisRender.beginFrame();
-        fadeAnim = AetherisRender.lerp(fadeAnim, 1.0f, 12f);
+        fadeAnim = AetherisRender.smooth(fadeAnim, 1.0f, 22.0f, 0.005f);
         float alpha = AetherisRender.easeOutCubic(fadeAnim);
 
         // Step 1: Background FIRST
         this.renderBackground(ctx, mouseX, mouseY, delta);
 
         // Step 2: Main Obsidian glass panel + header
-        AetherisCard.draw(ctx, panelX, panelY, panelW, panelH, 10f, false, true, AetherisTheme.GLASS_PANEL, alpha);
+        AetherisCard.draw(ctx, panelX, panelY, panelW, panelH, 10f, false, true, AetherisTheme.glassPanel(), alpha);
         ctx.drawCenteredTextWithShadow(this.textRenderer,
-                "§d§lCOSMETICS §8• §fAetheris v5.1.0",
+                "§d§lCOSMETICS §8• §fAetheris v5.1.1",
                 this.width / 2, panelY + 11, AetherisTheme.withAlpha(AetherisTheme.TEXT_PRIMARY, alpha));
         ctx.drawCenteredTextWithShadow(this.textRenderer,
                 "By " + SodiumClientMod.CONFIG.creditName,
@@ -169,7 +170,7 @@ public class CosmeticsScreen extends Screen {
 
         // Step 3: Live Cape & Crosshair Preview card (wide screens)
         if (wide) {
-            AetherisCard.draw(ctx, previewX, previewY, previewW, previewH, 8f, false, true, AetherisTheme.GLASS_CARD, alpha);
+            AetherisCard.draw(ctx, previewX, previewY, previewW, previewH, 8f, false, true, AetherisTheme.glassCard(), alpha);
             ctx.drawCenteredTextWithShadow(this.textRenderer, "Live Preview",
                     previewX + previewW / 2, previewY + 8, AetherisTheme.withAlpha(AetherisTheme.TEXT_MUTED, alpha));
 
@@ -211,7 +212,7 @@ public class CosmeticsScreen extends Screen {
         }
 
         // Step 4: Controls Card & row labels
-        AetherisCard.draw(ctx, ctrlX, ctrlY, ctrlW, ctrlH, 8f, false, false, AetherisTheme.GLASS_CARD, alpha);
+        AetherisCard.draw(ctx, ctrlX, ctrlY, ctrlW, ctrlH, 8f, false, false, AetherisTheme.glassCard(), alpha);
         int y = ctrlY + 12;
         int rowGap = Math.max(20, Math.min(24, (ctrlH - 18) / 7));
 

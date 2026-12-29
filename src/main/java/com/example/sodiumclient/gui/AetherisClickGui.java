@@ -4,6 +4,7 @@ import com.example.sodiumclient.SodiumClientMod;
 import com.example.sodiumclient.module.ModuleCategory;
 import com.example.sodiumclient.module.ModuleDef;
 import com.example.sodiumclient.module.ModuleRegistry;
+import com.example.sodiumclient.render.MotionBlurRenderer;
 import com.example.sodiumclient.ui.AetherisRender;
 import com.example.sodiumclient.ui.AetherisTheme;
 import com.example.sodiumclient.ui.widget.AetherisButton;
@@ -25,10 +26,10 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Aetheris ClickGUI v5.0:
- * Centered responsive obsidian glass window, Ctrl+F live search, animated pill tab underline,
- * 2- or 3-column module card grid with sliding toggles, drag sliders, dropdowns, keybind selectors,
- * and zero dead/stubbed buttons.
+ * Aetheris ClickGUI v5.1.1:
+ * Clear translucent obsidian glass window, optional background blur, Ctrl+F live search,
+ * dynamically sized pill tabs with fast wall-clock sliding underline, scissor-clipped masonry grid,
+ * and live Motion Blur FBO status reporting.
  */
 public class AetherisClickGui extends Screen {
     private static final class CardSlot {
@@ -79,6 +80,10 @@ public class AetherisClickGui extends Screen {
 
     @Override
     protected void init() {
+        AetherisRender.resetFrameTimer();
+        tabLineX = -1f;
+        tabLineW = 0f;
+        fadeAnim = 0f;
         rebuildLayout(false);
     }
 
@@ -91,21 +96,24 @@ public class AetherisClickGui extends Screen {
         cards.clear();
         keybindWidgets.clear();
 
-        // Responsive panel sizing clamped for both PC and Zalith/mobile screens
-        panelW = Math.max(240, Math.min(640, this.width - 20));
-        panelH = Math.max(190, Math.min(390, this.height - 20));
+        // Generous outer margins keep header clear of mobile launcher overlays (e.g. Zalith Tab button)
+        panelW = Math.min(Math.max(220, this.width - 12), Math.max(260, Math.min(620, this.width - 36)));
+        panelH = Math.min(Math.max(160, this.height - 12), Math.max(180, Math.min(360, this.height - 36)));
         panelX = (this.width - panelW) / 2;
         panelY = (this.height - panelH) / 2;
 
         int pad = 12;
-        int searchW = Math.max(120, Math.min(230, panelW - 180));
+        String brandText = "§b§lAETHERIS §fCLICKGUI";
+        String subText = "v5.1.1 • " + SodiumClientMod.CONFIG.creditName;
+        int headerW = Math.max(this.textRenderer.getWidth(brandText), this.textRenderer.getWidth(subText)) + 26;
+        int searchW = Math.max(88, Math.min(220, panelW - pad * 2 - headerW));
         int searchX = panelX + panelW - pad - searchW;
         int searchY = panelY + 12;
 
-        searchField = new TextFieldWidget(this.textRenderer, searchX + 8, searchY + 5, searchW - 16, 14, Text.literal("Search"));
+        searchField = new TextFieldWidget(this.textRenderer, searchX + 8, searchY + 5, Math.max(40, searchW - 16), 14, Text.literal("Search"));
         searchField.setDrawsBackground(false);
         searchField.setMaxLength(40);
-        searchField.setPlaceholder(Text.literal("Search modules (Ctrl+F)..."));
+        searchField.setPlaceholder(Text.literal(searchW >= 150 ? "Search modules (Ctrl+F)..." : "Search (Ctrl+F)..."));
         searchField.setText(prevText);
         searchField.setChangedListener(text -> {
             if (!text.equals(this.searchQuery)) {
@@ -120,17 +128,39 @@ public class AetherisClickGui extends Screen {
             searchField.setFocused(true);
         }
 
-        // Horizontal pill tabs
+        // Dynamic pill tab widths fitted to label text so no tab clips (e.g. FPS, Settings)
         ModuleCategory[] cats = ModuleCategory.values();
+        int availW = panelW - pad * 2;
         int tabGap = 4;
-        int totalGap = tabGap * (cats.length - 1);
-        int tabW = Math.max(30, (panelW - pad * 2 - totalGap) / cats.length);
+        int[] tabWidths = new int[cats.length];
+        int idealSum = 0;
+        for (int i = 0; i < cats.length; i++) {
+            tabWidths[i] = Math.max(26, this.textRenderer.getWidth(cats[i].label) + 14);
+            idealSum += tabWidths[i];
+        }
+        int totalGap = tabGap * Math.max(0, cats.length - 1);
+        if (idealSum + totalGap > availW) {
+            tabGap = 2;
+            totalGap = tabGap * Math.max(0, cats.length - 1);
+            int targetSum = Math.max(cats.length * 18, availW - totalGap);
+            float scale = (float) targetSum / Math.max(1, idealSum);
+            int used = 0;
+            for (int i = 0; i < cats.length; i++) {
+                tabWidths[i] = (i == cats.length - 1)
+                        ? Math.max(18, targetSum - used)
+                        : Math.max(18, Math.round(tabWidths[i] * scale));
+                used += tabWidths[i];
+            }
+        }
+
         int tabY = panelY + 38;
         int tx = panelX + pad;
-        for (ModuleCategory cat : cats) {
+        for (int i = 0; i < cats.length; i++) {
+            ModuleCategory cat = cats[i];
+            int tw = tabWidths[i];
             boolean selected = (cat == activeTab && searchQuery.isBlank());
             AetherisButton tb = new AetherisButton(
-                    tx, tabY, tabW, 18,
+                    tx, tabY, tw, 18,
                     cat.label,
                     selected ? AetherisButton.Style.TAB_ACTIVE : AetherisButton.Style.TAB_IDLE,
                     () -> {
@@ -144,7 +174,7 @@ public class AetherisClickGui extends Screen {
             ).radius(9f);
             tabButtons.add(tb);
             addDrawableChild(tb);
-            tx += tabW + tabGap;
+            tx += tw + tabGap;
         }
 
         // Footer controls
@@ -165,7 +195,7 @@ public class AetherisClickGui extends Screen {
         ).radius(6f));
 
         gridTop = tabY + 24;
-        gridBottom = footY - 8;
+        gridBottom = footY - 10;
 
         rebuildCards();
     }
@@ -325,8 +355,8 @@ public class AetherisClickGui extends Screen {
                 kb.cancelListening();
             }
         }
-        // Prevent clicking scrolled-out cards outside scissor viewport
-        if (mouseY >= panelY + 60 && mouseY <= panelY + panelH - 30) {
+        // Prevent clicking scrolled-out card widgets outside scissor viewport
+        if (mouseY >= panelY + 58 && mouseY < panelY + panelH - 27) {
             if (mouseY < gridTop || mouseY > gridBottom) {
                 return false;
             }
@@ -355,11 +385,11 @@ public class AetherisClickGui extends Screen {
         float alpha = AetherisRender.easeOutCubic(fadeAnim);
         boolean inWorld = (this.client != null && this.client.world != null);
         if (inWorld) {
-            AetherisRender.fillRectGradient(ctx, 0, 0, this.width, this.height,
-                    AetherisTheme.withAlpha(AetherisTheme.BACKDROP_DIM, alpha),
-                    AetherisTheme.withAlpha(AetherisTheme.BACKDROP_DIM, alpha),
-                    AetherisTheme.withAlpha(0x990A071A, alpha),
-                    AetherisTheme.withAlpha(AetherisTheme.BACKDROP_DIM, alpha));
+            if (SodiumClientMod.CONFIG.menuBackgroundBlur) {
+                super.applyBlur(delta);
+            }
+            int dim = AetherisTheme.withAlpha(AetherisTheme.BACKDROP_DIM, alpha);
+            AetherisRender.fillRectGradient(ctx, 0, 0, this.width, this.height, dim, dim, dim, dim);
         } else {
             AetherisRender.drawAmbientBackdrop(ctx, this.width, this.height, false);
         }
@@ -367,26 +397,26 @@ public class AetherisClickGui extends Screen {
 
     @Override
     protected void applyBlur(float delta) {
-        // Skip vanilla post-process blur so cards and text remain razor sharp
+        // Controlled once inside renderBackground() only when menuBackgroundBlur is enabled
     }
 
     @Override
     public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
         AetherisRender.beginFrame();
-        fadeAnim = AetherisRender.lerp(fadeAnim, 1.0f, 11f);
+        fadeAnim = AetherisRender.smooth(fadeAnim, 1.0f, 22.0f, 0.005f);
         float alpha = AetherisRender.easeOutCubic(fadeAnim);
 
         this.renderBackground(ctx, mouseX, mouseY, delta);
 
-        // Main frosted glass window
-        AetherisCard.draw(ctx, panelX, panelY, panelW, panelH, 11f, false, true, AetherisTheme.GLASS_PANEL, alpha);
+        // Main clear translucent glass window
+        AetherisCard.draw(ctx, panelX, panelY, panelW, panelH, 11f, false, true, AetherisTheme.glassPanel(), alpha);
 
         // Header brand
         ctx.drawTextWithShadow(this.textRenderer,
                 "§b§lAETHERIS §fCLICKGUI",
                 panelX + 14, panelY + 12, AetherisTheme.withAlpha(AetherisTheme.TEXT_PRIMARY, alpha));
         ctx.drawTextWithShadow(this.textRenderer,
-                "v5.1.0 • " + SodiumClientMod.CONFIG.creditName,
+                "v5.1.1 • " + SodiumClientMod.CONFIG.creditName,
                 panelX + 14, panelY + 23, AetherisTheme.withAlpha(AetherisTheme.TEXT_MUTED, alpha));
 
         // Search input glass box
@@ -400,7 +430,7 @@ public class AetherisClickGui extends Screen {
             AetherisRender.drawRoundBorder(ctx, sx, sy, sw, 19, 9.5f, 1.1f, AetherisTheme.withAlpha(sb, alpha));
         }
 
-        // Smooth sliding underline below active pill tab
+        // Snappy frame-rate-independent sliding underline below active pill tab
         ModuleCategory[] cats = ModuleCategory.values();
         int activeIdx = -1;
         for (int i = 0; i < cats.length; i++) {
@@ -415,13 +445,13 @@ public class AetherisClickGui extends Screen {
                 tabLineX = ab.getX();
                 tabLineW = ab.getWidth();
             } else {
-                tabLineX = AetherisRender.lerp(tabLineX, ab.getX(), 16f);
-                tabLineW = AetherisRender.lerp(tabLineW, ab.getWidth(), 16f);
+                tabLineX = AetherisRender.smooth(tabLineX, ab.getX(), 22.0f, 0.5f);
+                tabLineW = AetherisRender.smooth(tabLineW, ab.getWidth(), 22.0f, 0.5f);
             }
-            AetherisRender.drawAccentBar(ctx, tabLineX + 6, ab.getY() + ab.getHeight() + 1.5f, Math.max(10f, tabLineW - 12), 2f);
+            AetherisRender.drawAccentBar(ctx, tabLineX + 5, ab.getY() + ab.getHeight() + 1.5f, Math.max(8f, tabLineW - 10), 2f);
         }
 
-        // Draw module cards inside clipped scissor viewport
+        // Draw module cards strictly clipped inside scissor viewport above footer bar
         int s = (int) Math.round(scrollY);
         AetherisRender.flush(ctx);
         ctx.enableScissor(panelX + 8, gridTop, panelX + panelW - 8, gridBottom);
@@ -432,16 +462,24 @@ public class AetherisClickGui extends Screen {
             boolean hov = mouseX >= slot.x && mouseX <= slot.x + slot.w && mouseY >= Math.max(gridTop, dy) && mouseY <= Math.min(gridBottom, dy + slot.h);
             boolean on = slot.def.hasToggle && slot.def.toggleGetter.getAsBoolean();
 
-            AetherisCard.draw(ctx, slot.x, dy, slot.w, slot.h, 7f, hov || on, on, AetherisTheme.GLASS_CARD, alpha);
+            AetherisCard.draw(ctx, slot.x, dy, slot.w, slot.h, 7f, hov || on, on, AetherisTheme.glassCard(), alpha);
 
             int textMaxW = slot.def.hasToggle ? Math.max(30, slot.w - 50) : Math.max(30, slot.w - 16);
             String title = this.textRenderer.trimToWidth(slot.def.name, textMaxW);
             ctx.drawTextWithShadow(this.textRenderer, title, slot.x + 8, dy + 8,
                     AetherisTheme.withAlpha(on ? AetherisTheme.TEXT_PRIMARY : AetherisTheme.TEXT_MUTED, alpha));
 
-            String desc = this.textRenderer.trimToWidth(slot.def.description, slot.w - 16);
+            String rawDesc;
+            if ("motion_blur".equals(slot.def.key)) {
+                String fbo = MotionBlurRenderer.getFboStatus();
+                String badge = fbo.contains("OK") ? ("§a" + fbo) : (fbo.contains("ERR") ? ("§c" + fbo) : ("§7" + fbo));
+                rawDesc = badge + " §8• §7World blur before HUD";
+            } else {
+                rawDesc = slot.def.description;
+            }
+            String desc = this.textRenderer.trimToWidth(rawDesc, slot.w - 16);
             ctx.drawTextWithShadow(this.textRenderer, desc, slot.x + 8, dy + 19,
-                    AetherisTheme.withAlpha(AetherisTheme.TEXT_DIM, alpha));
+                    AetherisTheme.withAlpha(AetherisTheme.TEXT_MUTED, alpha));
 
             // Render card child widgets inside the same scissor region
             for (ClickableWidget w : slot.widgets) {

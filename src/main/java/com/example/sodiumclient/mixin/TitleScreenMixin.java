@@ -47,6 +47,7 @@ public abstract class TitleScreenMixin extends Screen {
         this.clearChildren();
         aetheris$buttons.clear();
         aetheris$fade = 0f;
+        AetherisRender.resetFrameTimer();
 
         boolean compact = this.height < 260;
         int pad = 12;
@@ -171,12 +172,12 @@ public abstract class TitleScreenMixin extends Screen {
         this.renderBackground(ctx, mouseX, mouseY, delta);
 
         // Top-left & Top-right safe pill badges (far from bottom-left launcher text)
-        String leftBadge = "Aetheris Client v5.1.0 • 1.21.1";
+        String leftBadge = "Aetheris Client v5.1.1 • 1.21.1";
         String rightBadge = SodiumClientMod.getDisplayPlayerName(this.client) + " • By " + SodiumClientMod.CONFIG.creditName;
         int leftW = AetherisCard.measurePillWidth(this.textRenderer, leftBadge, true);
         int rightW = AetherisCard.measurePillWidth(this.textRenderer, rightBadge, false);
         if (leftW + rightW + 24 > this.width) {
-            leftBadge = "Aetheris v5.1.0";
+            leftBadge = "Aetheris v5.1.1";
             rightBadge = "By " + SodiumClientMod.CONFIG.creditName;
             leftW = AetherisCard.measurePillWidth(this.textRenderer, leftBadge, true);
             rightW = AetherisCard.measurePillWidth(this.textRenderer, rightBadge, false);
@@ -186,7 +187,7 @@ public abstract class TitleScreenMixin extends Screen {
 
         // Centered Obsidian Glass Card
         AetherisCard.draw(ctx, aetheris$cardX, aetheris$cardY, aetheris$cardW, aetheris$cardH,
-                11f, false, true, AetherisTheme.GLASS_PANEL, alpha);
+                11f, false, true, AetherisTheme.glassPanel(), alpha);
 
         // Card Header with crisp mini crystal emblem
         boolean compact = this.height < 260;
@@ -197,7 +198,7 @@ public abstract class TitleScreenMixin extends Screen {
                     AetherisTheme.withAlpha(AetherisTheme.TEXT_PRIMARY, alpha));
         } else {
             ctx.drawCenteredTextWithShadow(this.textRenderer,
-                    "§b§lAETHERIS §fCLIENT v5.1.0", this.width / 2, aetheris$cardY + 11,
+                    "§b§lAETHERIS §fCLIENT v5.1.1", this.width / 2, aetheris$cardY + 11,
                     AetherisTheme.withAlpha(AetherisTheme.TEXT_PRIMARY, alpha));
         }
 

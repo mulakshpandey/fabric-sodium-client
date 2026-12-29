@@ -20,34 +20,54 @@ import org.joml.Matrix4f;
 public final class AetherisRender {
     public static final int CORNER_SEGMENTS = 12;
 
-    private static long lastFrameNanos = System.nanoTime();
+    private static long lastFrameNs = System.nanoTime();
     private static float deltaTime = 0.016f;
-    private static long lastFrameId = -1L;
+    private static long lastTickMarkerNs = 0L;
 
     private AetherisRender() {}
 
     /**
-     * Updates frame delta time cleanly (clamped to avoid animation jumps after stalls).
+     * Resets the wall-clock animation timer on Screen init() so opening a menu never jumps.
+     */
+    public static void resetFrameTimer() {
+        lastFrameNs = System.nanoTime();
+        lastTickMarkerNs = lastFrameNs;
+        deltaTime = 0.0f;
+    }
+
+    /**
+     * Measures real elapsed wall-clock seconds clamped to <= 0.05s (never uses MC tick-delta).
      */
     public static void beginFrame() {
         long now = System.nanoTime();
-        long frameBucket = now / 4_000_000L; // avoid shrinking dt to 0 across multiple calls in same frame
-        if (frameBucket == lastFrameId) {
+        // Guard against multiple calls within the same sub-millisecond render pass
+        if (lastTickMarkerNs != 0L && (now - lastTickMarkerNs) < 1_000_000L) {
             return;
         }
-        lastFrameId = frameBucket;
-        float raw = (now - lastFrameNanos) / 1_000_000_000.0f;
-        lastFrameNanos = now;
-        deltaTime = clamp(raw, 0.001f, 0.05f);
+        lastTickMarkerNs = now;
+        float dt = Math.min((now - lastFrameNs) / 1_000_000_000.0f, 0.05f);
+        lastFrameNs = now;
+        deltaTime = Math.max(0.0f, dt);
     }
 
     public static float getDeltaTime() {
         return deltaTime;
     }
 
+    /**
+     * Frame-rate-independent exponential smoothing with direct target snap within epsilon.
+     */
+    public static float smooth(float current, float target, float speed, float snapEpsilon) {
+        if (Math.abs(target - current) < snapEpsilon) {
+            return target;
+        }
+        float factor = 1.0f - (float) Math.exp(-speed * deltaTime);
+        float next = current + (target - current) * clamp(factor, 0f, 1f);
+        return Math.abs(target - next) < snapEpsilon ? target : next;
+    }
+
     public static float lerp(float current, float target, float speed) {
-        float t = 1.0f - (float) Math.exp(-speed * deltaTime);
-        return current + (target - current) * clamp(t, 0f, 1f);
+        return smooth(current, target, speed, 0.005f);
     }
 
     public static float easeOutCubic(float t) {
@@ -375,8 +395,8 @@ public final class AetherisRender {
             fillRectGradient(ctx, 0, 0, w, h,
                     AetherisTheme.BACKDROP_DIM,
                     AetherisTheme.BACKDROP_DIM,
-                    AetherisTheme.withAlpha(0xFF0A0618, 0.62f),
-                    AetherisTheme.withAlpha(0xFF060913, 0.60f));
+                    AetherisTheme.BACKDROP_DIM,
+                    AetherisTheme.BACKDROP_DIM);
         } else {
             fillRectGradient(ctx, 0, 0, w, h,
                     AetherisTheme.BACKDROP_SPLASH_A,
@@ -389,9 +409,9 @@ public final class AetherisRender {
         float pulse = (float) (0.5 + 0.5 * Math.sin(Util.getMeasuringTimeMs() * 0.0014));
         float glowR = Math.min(w, h) * 0.48f;
         fillCircle(ctx, w * 0.12f, h * 0.16f, glowR, 28,
-                AetherisTheme.withAlpha(AetherisTheme.accentPrimary(), (overWorld ? 0.035f : 0.06f) + pulse * 0.025f));
+                AetherisTheme.withAlpha(AetherisTheme.accentPrimary(), (overWorld ? 0.02f : 0.06f) + pulse * (overWorld ? 0.01f : 0.025f)));
         fillCircle(ctx, w * 0.88f, h * 0.84f, glowR * 1.1f, 28,
-                AetherisTheme.withAlpha(AetherisTheme.accentSecondary(), (overWorld ? 0.04f : 0.07f) + (1f - pulse) * 0.025f));
+                AetherisTheme.withAlpha(AetherisTheme.accentSecondary(), (overWorld ? 0.02f : 0.07f) + (1f - pulse) * (overWorld ? 0.01f : 0.025f)));
     }
 
     /**

@@ -42,8 +42,8 @@ public class AetherisToggle extends ClickableWidget {
     @Override
     protected void renderWidget(DrawContext ctx, int mouseX, int mouseY, float delta) {
         boolean on = getter.getAsBoolean();
-        slideAnim = AetherisRender.lerp(slideAnim, on ? 1f : 0f, 16f);
-        hoverAnim = AetherisRender.lerp(hoverAnim, this.isHovered() ? 1f : 0f, 14f);
+        slideAnim = AetherisRender.smooth(slideAnim, on ? 1f : 0f, 24.0f, 0.005f);
+        hoverAnim = AetherisRender.smooth(hoverAnim, this.isHovered() ? 1f : 0f, 24.0f, 0.005f);
 
         float x = this.getX();
         float y = this.getY();
