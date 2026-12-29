@@ -14,7 +14,11 @@ public class ClientConfig {
             .getConfigDir()
             .resolve("sodiumclient.json");
 
-    // HUD Modules (10)
+    // Misc & Credits
+    public boolean customTitleScreen = true;
+    public String creditName = "mulakshpandey";
+
+    // HUD Modules
     public boolean showHud = true;
     public boolean showSodiumBadge = true;
     public boolean showFps = true;
@@ -26,8 +30,11 @@ public class ClientConfig {
     public boolean showSpeed = false;
     public boolean showArmorHud = true;
     public boolean showTime = false;
+    public boolean compactHud = false;
+    public boolean hideDebugInHud = true;
+    public float hudScale = 1.0f;
 
-    // PvP Essentials (6)
+    // Combat (Legitimate PvP QoL)
     public boolean lowFire = true;
     public float lowFireOffset = -0.35f;
     public boolean lowShield = true;
@@ -38,13 +45,16 @@ public class ClientConfig {
     public boolean noHurtCam = true;
     public boolean hideUnderwaterOverlay = true;
 
-    // Visuals & QoL (4)
+    // Visuals
     public boolean fullbright = false;
     public double zoomFovMultiplier = 0.25;
-    public boolean hideDebugInHud = true;
-    public boolean compactHud = false;
+    public boolean motionBlur = false;
+    public float motionBlurStrength = 0.25f;
 
-    // FPS Boost Preset (4)
+    // True FPS Boost (Engine/Render tweaks without just dropping graphics settings)
+    public boolean trueFpsBoost = true;
+    public boolean skipFarParticles = true;
+    public int entityRenderDist = 48;
     public boolean fastCloudsOff = true;
     public boolean minimalParticles = true;
     public boolean disableSmoothLighting = true;
@@ -56,6 +66,9 @@ public class ClientConfig {
                 String json = Files.readString(CONFIG_PATH);
                 ClientConfig loaded = GSON.fromJson(json, ClientConfig.class);
                 if (loaded != null) {
+                    if (loaded.creditName == null || loaded.creditName.isBlank()) {
+                        loaded.creditName = "mulakshpandey";
+                    }
                     return loaded;
                 }
             } catch (IOException ignored) {

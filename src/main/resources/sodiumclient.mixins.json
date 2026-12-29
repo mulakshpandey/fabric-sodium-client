@@ -6,7 +6,8 @@
   "client": [
     "GameRendererMixin",
     "InGameOverlayRendererMixin",
-    "HeldItemRendererMixin"
+    "HeldItemRendererMixin",
+    "TitleScreenMixin"
   ],
   "injectors": {
     "defaultRequire": 1

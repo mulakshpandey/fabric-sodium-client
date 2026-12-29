@@ -16,15 +16,36 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class HudOverlay implements HudRenderCallback {
+    private float prevYaw = 0f;
+    private float prevPitch = 0f;
+
     @Override
     public void onHudRender(DrawContext drawContext, RenderTickCounter tickCounter) {
         ClientConfig c = SodiumClientMod.CONFIG;
-        if (!c.showHud) {
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (client.player == null) {
             return;
         }
 
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (client.player == null || (c.hideDebugInHud && client.getDebugHud().shouldShowDebugHud())) {
+        // Ultra-lightweight FPS-friendly Motion Blur overlay (no extra framebuffers)
+        if (c.motionBlur) {
+            float yaw = client.player.getYaw();
+            float pitch = client.player.getPitch();
+            float dYaw = Math.abs(yaw - prevYaw);
+            float dPitch = Math.abs(pitch - prevPitch);
+            prevYaw = yaw;
+            prevPitch = pitch;
+            float turnSpeed = Math.min(1.0f, (dYaw + dPitch) / 18.0f);
+            if (turnSpeed > 0.08f) {
+                int alpha = Math.min(90, Math.round(turnSpeed * c.motionBlurStrength * 140f));
+                int color = (alpha << 24) | 0x0A0E14;
+                int sw = client.getWindow().getScaledWidth();
+                int sh = client.getWindow().getScaledHeight();
+                drawContext.fill(0, 0, sw, sh, color);
+            }
+        }
+
+        if (!c.showHud || (c.hideDebugInHud && client.getDebugHud().shouldShowDebugHud())) {
             return;
         }
 
@@ -33,8 +54,8 @@ public class HudOverlay implements HudRenderCallback {
 
         if (c.showSodiumBadge) {
             lines.add(SodiumClientMod.sodiumLoaded
-                    ? "§bSodiumClient v2 §8| §aSodium"
-                    : "§bSodiumClient v2 §8| §eVanilla");
+                    ? "§bSodiumClient v3 §8| §aSodium"
+                    : "§bSodiumClient v3 §8| §eVanilla");
         }
         if (c.showFps) {
             lines.add("§7FPS: §f" + client.getCurrentFps());
@@ -77,6 +98,10 @@ public class HudOverlay implements HudRenderCallback {
             lines.add(String.format("§7Time: §f%02d:%02d", hours, mins));
         }
 
+        drawContext.getMatrices().push();
+        float scale = Math.max(0.7f, Math.min(1.5f, c.hudScale));
+        drawContext.getMatrices().scale(scale, scale, 1.0f);
+
         int x = 6;
         int y = 6;
         int lineHeight = c.compactHud ? 9 : 11;
@@ -86,6 +111,7 @@ public class HudOverlay implements HudRenderCallback {
             drawContext.drawTextWithShadow(textRenderer, line, x, y, 0xFFFFFF);
             y += lineHeight;
         }
+        drawContext.getMatrices().pop();
 
         // Armor durability HUD (bottom-right)
         if (c.showArmorHud) {
