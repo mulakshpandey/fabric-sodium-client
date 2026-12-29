@@ -24,7 +24,7 @@ public abstract class TitleScreenMixin extends Screen {
             return;
         }
         addDrawableChild(ButtonWidget.builder(
-                Text.literal("§b§lSodium Client v3"),
+                Text.literal("§b§lAetheris Client"),
                 btn -> {
                     if (this.client != null) {
                         this.client.setScreen(new ClientScreen());
@@ -42,7 +42,7 @@ public abstract class TitleScreenMixin extends Screen {
         context.fill(0, 0, this.width, 22, 0xCC0D1117);
         context.drawCenteredTextWithShadow(
                 this.textRenderer,
-                Text.literal("§b§lSodium Client v3.0 §8| §fFabric 1.21.1"),
+                Text.literal("§b§lAetheris Client v3.0 §8| §fFabric 1.21.1"),
                 this.width / 2,
                 7,
                 0xFFFFFF

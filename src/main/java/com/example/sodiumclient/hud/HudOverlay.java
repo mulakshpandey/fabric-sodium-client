@@ -54,8 +54,8 @@ public class HudOverlay implements HudRenderCallback {
 
         if (c.showSodiumBadge) {
             lines.add(SodiumClientMod.sodiumLoaded
-                    ? "§bSodiumClient v3 §8| §aSodium"
-                    : "§bSodiumClient v3 §8| §eVanilla");
+                    ? "§bAetheris Client §8| §aSodium"
+                    : "§bAetheris Client §8| §eVanilla");
         }
         if (c.showFps) {
             lines.add("§7FPS: §f" + client.getCurrentFps());

@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "id": "sodiumclient",
   "version": "${version}",
-  "name": "Sodium Client",
-  "description": "A lightweight Minecraft Fabric 1.21.1 client utility and HUD mod built for Sodium.",
+  "name": "Aetheris Client",
+  "description": "A sleek Minecraft Fabric 1.21.1 PvP, HUD, and FPS optimization client by mulakshpandey.",
   "authors": [
     "Antigravity"
   ],

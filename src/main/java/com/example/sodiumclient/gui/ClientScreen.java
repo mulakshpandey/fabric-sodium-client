@@ -225,7 +225,7 @@ public class ClientScreen extends Screen {
         context.fill(0, 0, this.width, this.height, 0xC40D1117);
         context.drawCenteredTextWithShadow(
                 this.textRenderer,
-                Text.literal("§b§lSodium Client v3.0 §8| §7By " + SodiumClientMod.CONFIG.creditName),
+                Text.literal("§b§lAetheris Client v3.0 §8| §7By " + SodiumClientMod.CONFIG.creditName),
                 this.width / 2,
                 10,
                 0xFFFFFF
