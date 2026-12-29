@@ -7,7 +7,9 @@
     "GameRendererMixin",
     "InGameOverlayRendererMixin",
     "HeldItemRendererMixin",
-    "TitleScreenMixin"
+    "TitleScreenMixin",
+    "SplashOverlayMixin",
+    "PauseScreenMixin"
   ],
   "injectors": {
     "defaultRequire": 1

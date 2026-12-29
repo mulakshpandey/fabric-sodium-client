@@ -25,6 +25,7 @@ import java.util.Deque;
 public class SodiumClientMod implements ClientModInitializer {
     public static final String MOD_ID = "sodiumclient";
     public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
+    public static final long SESSION_START_MS = System.currentTimeMillis();
 
     public static ClientConfig CONFIG = ClientConfig.load();
     public static boolean sodiumLoaded = false;
@@ -44,7 +45,7 @@ public class SodiumClientMod implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         sodiumLoaded = FabricLoader.getInstance().isModLoaded("sodium");
-        LOGGER.info("Sodium Client v2.0 initialized (Sodium detected: {})", sodiumLoaded);
+        LOGGER.info("Aetheris Client v4.0 initialized (Sodium detected: {})", sodiumLoaded);
 
         openGuiKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
                 "key.sodiumclient.open_gui",
@@ -93,50 +94,46 @@ public class SodiumClientMod implements ClientModInitializer {
             }
 
             while (toggleHudKey.wasPressed()) {
-                CONFIG.showHud = !CONFIG.showHud;
-                CONFIG.save();
+                CONFIG.toggle("hud_master");
                 client.player.sendMessage(
-                        Text.literal("§b[SodiumClient]§r HUD " + (CONFIG.showHud ? "§aON" : "§cOFF")),
+                        Text.literal("§b[Aetheris]§r HUD " + (CONFIG.isEnabled("hud_master") ? "§aON" : "§cOFF")),
                         true
                 );
             }
 
             while (toggleFullbrightKey.wasPressed()) {
-                CONFIG.fullbright = !CONFIG.fullbright;
-                CONFIG.save();
+                CONFIG.toggle("fullbright");
                 applyFullbright(client);
                 client.player.sendMessage(
-                        Text.literal("§b[SodiumClient]§r Fullbright " + (CONFIG.fullbright ? "§aON" : "§cOFF")),
+                        Text.literal("§b[Aetheris]§r Fullbright " + (CONFIG.isEnabled("fullbright") ? "§aON" : "§cOFF")),
                         true
                 );
             }
 
             while (toggleSprintKey.wasPressed()) {
-                CONFIG.toggleSprint = !CONFIG.toggleSprint;
-                CONFIG.save();
+                CONFIG.toggle("toggle_sprint");
                 client.player.sendMessage(
-                        Text.literal("§b[SodiumClient]§r Toggle Sprint " + (CONFIG.toggleSprint ? "§aON" : "§cOFF")),
+                        Text.literal("§b[Aetheris]§r Toggle Sprint " + (CONFIG.isEnabled("toggle_sprint") ? "§aON" : "§cOFF")),
                         true
                 );
             }
 
-            if (CONFIG.toggleSprint && client.options.forwardKey.isPressed()
+            if (CONFIG.isEnabled("toggle_sprint") && client.options.forwardKey.isPressed()
                     && !client.player.isSneaking() && !client.player.horizontalCollision) {
                 client.player.setSprinting(true);
             }
 
+            if (CONFIG.isEnabled("toggle_sneak")) {
+                client.player.setSneaking(true);
+            }
+
             zoomActive = zoomKey.isPressed();
 
-            // CPS tracking
             long now = System.currentTimeMillis();
             boolean attackPressed = client.options.attackKey.isPressed();
             boolean usePressed = client.options.useKey.isPressed();
-            if (attackPressed && !prevAttackPressed) {
-                LEFT_CLICKS.addLast(now);
-            }
-            if (usePressed && !prevUsePressed) {
-                RIGHT_CLICKS.addLast(now);
-            }
+            if (attackPressed && !prevAttackPressed) LEFT_CLICKS.addLast(now);
+            if (usePressed && !prevUsePressed) RIGHT_CLICKS.addLast(now);
             prevAttackPressed = attackPressed;
             prevUsePressed = usePressed;
             pruneClicks(LEFT_CLICKS, now);
@@ -146,29 +143,21 @@ public class SodiumClientMod implements ClientModInitializer {
 
     public static void applyFullbright(MinecraftClient client) {
         if (client == null || client.options == null) return;
-        client.options.getGamma().setValue(CONFIG.fullbright ? 16.0 : 1.0);
+        client.options.getGamma().setValue(CONFIG.isEnabled("fullbright") ? 16.0 : 1.0);
     }
 
     public static void applyFpsPreset(MinecraftClient client) {
         if (client == null || client.options == null) return;
         client.options.getGraphicsMode().setValue(GraphicsMode.FAST);
-        if (CONFIG.fastCloudsOff) {
-            client.options.getCloudRenderMode().setValue(CloudRenderMode.OFF);
-        }
-        if (CONFIG.minimalParticles) {
-            client.options.getParticles().setValue(ParticlesMode.MINIMAL);
-        }
-        if (CONFIG.disableSmoothLighting) {
-            client.options.getAo().setValue(false);
-        }
-        if (CONFIG.disableEntityShadows) {
-            client.options.getEntityShadows().setValue(false);
-        }
+        client.options.getCloudRenderMode().setValue(CloudRenderMode.OFF);
+        client.options.getParticles().setValue(ParticlesMode.MINIMAL);
+        client.options.getAo().setValue(false);
+        client.options.getEntityShadows().setValue(false);
         client.options.getEnableVsync().setValue(false);
         client.options.getMipmapLevels().setValue(0);
         client.options.write();
         if (client.player != null) {
-            client.player.sendMessage(Text.literal("§b[SodiumClient]§r §aLow-End FPS Preset applied!"), true);
+            client.player.sendMessage(Text.literal("§b[Aetheris]§r §aFPS Boost Preset applied!"), true);
         }
     }
 

@@ -7,77 +7,101 @@ import net.fabricmc.loader.api.FabricLoader;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 public class ClientConfig {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
     private static final Path CONFIG_PATH = FabricLoader.getInstance()
             .getConfigDir()
-            .resolve("sodiumclient.json");
+            .resolve("aetheris-config.json");
 
-    // Misc & Credits
-    public boolean customTitleScreen = true;
     public String creditName = "mulakshpandey";
+    public boolean customTitleScreen = true;
+    public boolean customSplashScreen = true;
+    public boolean customPauseMenu = true;
 
-    // HUD Modules
-    public boolean showHud = true;
-    public boolean showSodiumBadge = true;
-    public boolean showFps = true;
-    public boolean showCoords = true;
-    public boolean showDirection = true;
-    public boolean showBiome = false;
-    public boolean showPing = true;
-    public boolean showCps = true;
-    public boolean showSpeed = false;
-    public boolean showArmorHud = true;
-    public boolean showTime = false;
-    public boolean compactHud = false;
-    public boolean hideDebugInHud = true;
-    public float hudScale = 1.0f;
+    // HUD layout coordinates (normalized or pixel positions)
+    public int hudX = 8;
+    public int hudY = 8;
+    public int keystrokesX = 8;
+    public int keystrokesY = 140;
+    public int armorX = -26; // negative means offset from right edge
+    public int armorY = -24; // negative means offset from bottom edge
 
-    // Combat (Legitimate PvP QoL)
-    public boolean lowFire = true;
+    // Numeric settings
     public float lowFireOffset = -0.35f;
-    public boolean lowShield = true;
     public float lowShieldOffset = -0.18f;
-    public boolean smallHandItems = false;
     public float handItemScale = 0.72f;
-    public boolean toggleSprint = true;
-    public boolean noHurtCam = true;
-    public boolean hideUnderwaterOverlay = true;
-
-    // Visuals
-    public boolean fullbright = false;
     public double zoomFovMultiplier = 0.25;
-    public boolean motionBlur = false;
-    public float motionBlurStrength = 0.25f;
-
-    // True FPS Boost (Engine/Render tweaks without just dropping graphics settings)
-    public boolean trueFpsBoost = true;
-    public boolean skipFarParticles = true;
+    public float motionBlurStrength = 0.30f; // 0.05 to 0.75
+    public float hudScale = 1.0f;
     public int entityRenderDist = 48;
-    public boolean fastCloudsOff = true;
-    public boolean minimalParticles = true;
-    public boolean disableSmoothLighting = true;
-    public boolean disableEntityShadows = true;
+    public int particleCap = 200;
+    public int customTime = 6000;
+    public String theme = "Cyan-Violet";
+
+    // Dynamic map of all 105+ modules wired directly to aetheris-config.json
+    public Map<String, Boolean> modules = new LinkedHashMap<>();
 
     public static ClientConfig load() {
+        ClientConfig cfg = null;
         if (Files.exists(CONFIG_PATH)) {
             try {
                 String json = Files.readString(CONFIG_PATH);
-                ClientConfig loaded = GSON.fromJson(json, ClientConfig.class);
-                if (loaded != null) {
-                    if (loaded.creditName == null || loaded.creditName.isBlank()) {
-                        loaded.creditName = "mulakshpandey";
-                    }
-                    return loaded;
-                }
+                cfg = GSON.fromJson(json, ClientConfig.class);
             } catch (IOException ignored) {
                 // Fall back to defaults
             }
         }
-        ClientConfig defaults = new ClientConfig();
-        defaults.save();
-        return defaults;
+        if (cfg == null) {
+            cfg = new ClientConfig();
+        }
+        if (cfg.creditName == null || cfg.creditName.isBlank()) {
+            cfg.creditName = "mulakshpandey";
+        }
+        if (cfg.modules == null) {
+            cfg.modules = new LinkedHashMap<>();
+        }
+        cfg.ensureDefaults();
+        cfg.save();
+        return cfg;
+    }
+
+    private void ensureDefaults() {
+        // Default ON modules
+        putDefault("low_fire", true);
+        putDefault("low_shield", true);
+        putDefault("toggle_sprint", true);
+        putDefault("no_hurt_cam", true);
+        putDefault("clear_water", true);
+        putDefault("hud_fps", true);
+        putDefault("hud_ping", true);
+        putDefault("hud_coords", true);
+        putDefault("hud_cps", true);
+        putDefault("hud_armor", true);
+        putDefault("true_fps_boost", true);
+        putDefault("skip_far_particles", true);
+        putDefault("shadow_optimizer", true);
+        putDefault("badge", true);
+        putDefault("animated_transitions", true);
+    }
+
+    private void putDefault(String key, boolean value) {
+        modules.putIfAbsent(key, value);
+    }
+
+    public boolean isEnabled(String key) {
+        return modules.getOrDefault(key, false);
+    }
+
+    public void setEnabled(String key, boolean value) {
+        modules.put(key, value);
+        save();
+    }
+
+    public void toggle(String key) {
+        setEnabled(key, !isEnabled(key));
     }
 
     public void save() {
@@ -85,7 +109,7 @@ public class ClientConfig {
             Files.createDirectories(CONFIG_PATH.getParent());
             Files.writeString(CONFIG_PATH, GSON.toJson(this));
         } catch (IOException ignored) {
-            // Ignore write errors
+            // Ignore write errors on read-only environments
         }
     }
 }
