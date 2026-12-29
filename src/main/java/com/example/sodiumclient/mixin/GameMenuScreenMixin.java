@@ -58,13 +58,13 @@ public abstract class GameMenuScreenMixin extends Screen {
         aetheris$wide = this.width >= 490;
 
         int pad = 10;
-        int btnH = Math.max(18, Math.min(20, (this.height - 86) / 7));
+        int btnH = Math.max(18, Math.min(20, (this.height - 96) / 7));
         int gap = 4;
 
         aetheris$cw = aetheris$wide ? 204 : Math.max(196, Math.min(240, this.width - 24));
-        aetheris$ch = 28 + 6 * btnH + 5 * gap + pad;
+        aetheris$ch = 28 + 6 * btnH + 5 * gap + 18 + pad;
         aetheris$cx = (this.width - aetheris$cw) / 2;
-        aetheris$cy = Math.max(16, (this.height - aetheris$ch) / 2);
+        aetheris$cy = Math.max(14, (this.height - aetheris$ch) / 2);
 
         if (aetheris$wide) {
             aetheris$lw = 132;
@@ -77,7 +77,6 @@ public abstract class GameMenuScreenMixin extends Screen {
             aetheris$rx = Math.min(this.width - aetheris$rw - 10, aetheris$cx + aetheris$cw + 12);
             aetheris$ry = aetheris$cy + (aetheris$ch - aetheris$rh) / 2;
         } else {
-            // Compact mobile/narrow layout: slim stats top strip, toggles right below if room
             aetheris$lw = Math.min(aetheris$cw, this.width - 24);
             aetheris$lh = 24;
             aetheris$lx = aetheris$cx;
@@ -91,7 +90,7 @@ public abstract class GameMenuScreenMixin extends Screen {
         int bw = aetheris$cw - pad * 2;
         int y = aetheris$cy + 26;
 
-        addDrawableChild(new AetherisButton(bx, y, bw, btnH, "Back to Game", "▶", AetherisButton.Style.PRIMARY, () -> {
+        addDrawableChild(new AetherisButton(bx, y, bw, btnH, "Back to Game", AetherisButton.Icon.PLAY, AetherisButton.Style.PRIMARY, () -> {
             if (this.client != null) {
                 this.client.setScreen(null);
                 this.client.mouse.lockCursor();
@@ -99,24 +98,24 @@ public abstract class GameMenuScreenMixin extends Screen {
         }));
         y += btnH + gap;
 
-        addDrawableChild(new AetherisButton(bx, y, bw, btnH, "Aetheris ClickGUI", "◈", AetherisButton.Style.PRIMARY, () -> {
+        addDrawableChild(new AetherisButton(bx, y, bw, btnH, "Aetheris ClickGUI", AetherisButton.Icon.MODULES, AetherisButton.Style.PRIMARY, () -> {
             if (this.client != null) this.client.setScreen(new AetherisClickGui(this));
         }));
         y += btnH + gap;
 
-        addDrawableChild(new AetherisButton(bx, y, bw, btnH, "Server List", "◎", AetherisButton.Style.SECONDARY, () -> {
+        addDrawableChild(new AetherisButton(bx, y, bw, btnH, "Server List", AetherisButton.Icon.GLOBE, AetherisButton.Style.SECONDARY, () -> {
             if (this.client != null) this.client.setScreen(new MultiplayerScreen(this));
         }));
         y += btnH + gap;
 
-        addDrawableChild(new AetherisButton(bx, y, bw, btnH, "Options", "⚙", AetherisButton.Style.SECONDARY, () -> {
+        addDrawableChild(new AetherisButton(bx, y, bw, btnH, "Options", AetherisButton.Icon.GEAR, AetherisButton.Style.SECONDARY, () -> {
             if (this.client != null && this.client.options != null) {
                 this.client.setScreen(new OptionsScreen(this, this.client.options));
             }
         }));
         y += btnH + gap;
 
-        addDrawableChild(new AetherisButton(bx, y, bw, btnH, "Video Settings", "▣", AetherisButton.Style.SECONDARY, () -> {
+        addDrawableChild(new AetherisButton(bx, y, bw, btnH, "Video Settings", AetherisButton.Icon.VIDEO, AetherisButton.Style.SECONDARY, () -> {
             if (this.client != null && this.client.options != null) {
                 this.client.setScreen(new VideoOptionsScreen(this, this.client, this.client.options));
             }
@@ -124,14 +123,14 @@ public abstract class GameMenuScreenMixin extends Screen {
         y += btnH + gap;
 
         String quitLabel = (this.client != null && this.client.isInSingleplayer()) ? "Save & Quit" : "Disconnect";
-        addDrawableChild(new AetherisButton(bx, y, bw, btnH, quitLabel, "✕", AetherisButton.Style.DANGER, this::disconnect));
+        addDrawableChild(new AetherisButton(bx, y, bw, btnH, quitLabel, AetherisButton.Icon.QUIT, AetherisButton.Style.DANGER, this::disconnect));
 
         // Right floating Quick Toggles card (wide layouts)
         if (aetheris$wide) {
             int tx = aetheris$rx + aetheris$rw - 36;
             int ty = aetheris$ry + 28;
             addQuickToggle(tx, ty, "Fullbright", "fullbright", () -> SodiumClientMod.lightmapDirtyFlag = true);
-            addQuickToggle(tx, ty + 19, "Motion Blur", "motion_blur", null);
+            addQuickToggle(tx, ty + 19, "Motion Blur", "motion_blur", com.example.sodiumclient.render.MotionBlurRenderer::resetErrorPause);
             addQuickToggle(tx, ty + 38, "Toggle Sprint", "toggle_sprint", null);
             addQuickToggle(tx, ty + 57, "Zoom", "zoom", null);
             addQuickToggle(tx, ty + 76, "Keystrokes", "hud_keystrokes", null);
@@ -148,6 +147,22 @@ public abstract class GameMenuScreenMixin extends Screen {
                 }));
     }
 
+    @Override
+    public void renderBackground(DrawContext ctx, int mouseX, int mouseY, float delta) {
+        if (!SodiumClientMod.CONFIG.customPauseMenu) {
+            super.renderBackground(ctx, mouseX, mouseY, delta);
+            return;
+        }
+        AetherisRender.drawAmbientBackdrop(ctx, this.width, this.height, true);
+    }
+
+    @Override
+    protected void applyBlur(float delta) {
+        if (!SodiumClientMod.CONFIG.customPauseMenu) {
+            super.applyBlur(delta);
+        }
+    }
+
     @Inject(method = "render", at = @At("HEAD"), cancellable = true)
     private void aetheris$renderObsidianPause(DrawContext ctx, int mouseX, int mouseY, float delta, CallbackInfo ci) {
         if (!SodiumClientMod.CONFIG.customPauseMenu) {
@@ -159,8 +174,8 @@ public abstract class GameMenuScreenMixin extends Screen {
         aetheris$fade = AetherisRender.lerp(aetheris$fade, 1.0f, 12f);
         float alpha = AetherisRender.easeOutCubic(aetheris$fade);
 
-        // Soft translucent dim keeping the live world visible behind
-        AetherisRender.drawAmbientBackdrop(ctx, this.width, this.height, true);
+        // Background FIRST
+        this.renderBackground(ctx, mouseX, mouseY, delta);
 
         // Center Pause Glass Card
         AetherisCard.draw(ctx, aetheris$cx, aetheris$cy, aetheris$cw, aetheris$ch,
@@ -169,6 +184,12 @@ public abstract class GameMenuScreenMixin extends Screen {
                 "§b§lAETHERIS §fPAUSED",
                 aetheris$cx + aetheris$cw / 2, aetheris$cy + 10,
                 AetherisTheme.withAlpha(AetherisTheme.TEXT_PRIMARY, alpha));
+
+        // Footer version credit
+        ctx.drawCenteredTextWithShadow(this.textRenderer,
+                "v5.1.0 • By " + SodiumClientMod.CONFIG.creditName,
+                aetheris$cx + aetheris$cw / 2, aetheris$cy + aetheris$ch - 14,
+                AetherisTheme.withAlpha(AetherisTheme.TEXT_DIM, alpha));
 
         // Live Stats values
         int fps = (this.client != null) ? this.client.getCurrentFps() : 0;
@@ -185,7 +206,6 @@ public abstract class GameMenuScreenMixin extends Screen {
         String session = SodiumClientMod.getFormattedSessionTime();
 
         if (aetheris$wide) {
-            // Left floating Quick Stats card
             AetherisCard.draw(ctx, aetheris$lx, aetheris$ly, aetheris$lw, aetheris$lh,
                     9f, false, true, AetherisTheme.GLASS_PANEL, alpha);
             ctx.drawTextWithShadow(this.textRenderer, "§b§lQuick Stats", aetheris$lx + 10, aetheris$ly + 10,
@@ -198,7 +218,6 @@ public abstract class GameMenuScreenMixin extends Screen {
             long used = (rt.totalMemory() - rt.freeMemory()) / (1024L * 1024L);
             drawStatRow(ctx, aetheris$lx, aetheris$ly + 96, aetheris$lw, "RAM", used + " MB", alpha);
 
-            // Right floating Quick Toggles card
             AetherisCard.draw(ctx, aetheris$rx, aetheris$ry, aetheris$rw, aetheris$rh,
                     9f, false, true, AetherisTheme.GLASS_PANEL, alpha);
             ctx.drawTextWithShadow(this.textRenderer, "§d§lQuick Toggles", aetheris$rx + 10, aetheris$ry + 10,
@@ -209,7 +228,6 @@ public abstract class GameMenuScreenMixin extends Screen {
                         AetherisTheme.withAlpha(AetherisTheme.TEXT_MUTED, alpha));
             }
         } else {
-            // Compact stats pill on narrow screens
             String compactStats = "FPS " + fps + " • " + pingStr + " • " + session;
             AetherisCard.draw(ctx, aetheris$lx, aetheris$ly, aetheris$lw, aetheris$lh,
                     7f, false, true, AetherisTheme.GLASS_PANEL, alpha);

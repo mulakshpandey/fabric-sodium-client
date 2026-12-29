@@ -100,7 +100,7 @@ public final class ModuleRegistry {
                         () -> c.motionBlurStrength,
                         v -> { c.motionBlurStrength = (float) v; c.save(); },
                         v -> Math.round(v * 100.0) + "%"),
-                null));
+                com.example.sodiumclient.render.MotionBlurRenderer::resetErrorPause));
 
         list.add(toggle(ModuleCategory.VISUALS, "static_fov", "Static FOV",
                 "Disables sprint & speed FOV stretch.", c, null));
@@ -146,7 +146,7 @@ public final class ModuleRegistry {
                 new ModuleDef.ActionSpec("Edit HUD Layout", () -> mc.setScreen(new HudEditorScreen(parentScreen)))));
 
         list.add(toggle(ModuleCategory.HUD, "hud_badge", "Watermark Badge",
-                "Shows Aetheris v5 badge in HUD.", c, null));
+                "Shows Aetheris v5.1.0 badge in HUD.", c, null));
         list.add(toggle(ModuleCategory.HUD, "hud_fps", "FPS Counter",
                 "Shows live frame rate in HUD.", c, null));
         list.add(toggle(ModuleCategory.HUD, "hud_ping", "Ping Display",
@@ -281,6 +281,15 @@ public final class ModuleRegistry {
                 () -> c.themeGlobalMenus,
                 v -> { c.themeGlobalMenus = v; c.save(); }));
 
+        list.add(rawToggle(ModuleCategory.SETTINGS, "setting_mobile_safe", "Mobile-Safe Mode",
+                "Checks GL errors & safely skips bad FBO blits.",
+                () -> c.mobileSafeMode,
+                v -> {
+                    c.mobileSafeMode = v;
+                    c.save();
+                    com.example.sodiumclient.render.MotionBlurRenderer.resetErrorPause();
+                }));
+
         list.add(new ModuleDef(ModuleCategory.SETTINGS, "setting_gui_key", "ClickGUI Keybind",
                 "Rebind key that opens Aetheris ClickGUI.",
                 false, () -> true, v -> {},
@@ -291,7 +300,7 @@ public final class ModuleRegistry {
                 () -> mc.setScreen(new HudEditorScreen(parentScreen))));
 
         list.add(action(ModuleCategory.SETTINGS, "setting_reset", "Reset Configuration",
-                "Restores default Aetheris v5.0 settings.", "Reset Defaults",
+                "Restores default Aetheris v5.1.0 settings.", "Reset Defaults",
                 () -> {
                     c.resetDefaults();
                     SodiumClientMod.notifyAction(mc, "Config reset to defaults");

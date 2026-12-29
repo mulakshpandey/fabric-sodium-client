@@ -403,6 +403,102 @@ public final class AetherisRender {
         fillRoundGradient(ctx, x, y, w, h, h * 0.5f, c1, c2, c2, c1);
     }
 
+    /**
+     * Draws a uniform 8x8 crisp vector icon inside AetherisButton (zero broken Unicode glyphs).
+     */
+    public static void drawMiniIcon(DrawContext ctx, int iconId, float x, float y, float size, int color) {
+        if (iconId <= 0 || size <= 0f || (color >>> 24) == 0) return;
+        float cx = x + size * 0.5f;
+        float cy = y + size * 0.5f;
+        float r = size * 0.45f;
+        Matrix4f mat = ctx.getMatrices().peek().getPositionMatrix();
+
+        switch (iconId) {
+            case 1 -> { // PLAY triangle
+                setup2D();
+                BufferBuilder buf = Tessellator.getInstance().begin(VertexFormat.DrawMode.TRIANGLES, VertexFormats.POSITION_COLOR);
+                putTri(buf, mat, x + size * 0.22f, y + size * 0.12f, color,
+                        x + size * 0.22f, y + size * 0.88f, color,
+                        x + size * 0.86f, cy, color);
+                drawBuilt(buf);
+                teardown2D();
+            }
+            case 2 -> { // GLOBE ring + crosshair
+                drawRingArc(ctx, cx, cy, r * 0.92f, 1.15f, 0f, (float) (Math.PI * 2.0), 18, color, color);
+                fillRoundRect(ctx, cx - r * 0.85f, cy - 0.55f, r * 1.7f, 1.1f, 0.5f, color);
+                fillRoundRect(ctx, cx - 0.55f, cy - r * 0.85f, 1.1f, r * 1.7f, 0.5f, color);
+            }
+            case 3 -> { // MODULES 2x2 grid
+                float cell = size * 0.36f;
+                float gap = size - cell * 2f;
+                fillRoundRect(ctx, x, y, cell, cell, 0.8f, color);
+                fillRoundRect(ctx, x + cell + gap, y, cell, cell, 0.8f, color);
+                fillRoundRect(ctx, x, y + cell + gap, cell, cell, 0.8f, color);
+                fillRoundRect(ctx, x + cell + gap, y + cell + gap, cell, cell, 0.8f, color);
+            }
+            case 4 -> { // COSMETICS 4-point diamond star
+                setup2D();
+                BufferBuilder buf = Tessellator.getInstance().begin(VertexFormat.DrawMode.TRIANGLES, VertexFormats.POSITION_COLOR);
+                float mid = size * 0.16f;
+                putTri(buf, mat, cx, y, color, cx - mid, cy, color, cx + mid, cy, color);
+                putTri(buf, mat, cx, y + size, color, cx + mid, cy, color, cx - mid, cy, color);
+                putTri(buf, mat, x, cy, color, cx, cy + mid, color, cx, cy - mid, color);
+                putTri(buf, mat, x + size, cy, color, cx, cy - mid, color, cx, cy + mid, color);
+                drawBuilt(buf);
+                teardown2D();
+            }
+            case 5 -> { // MODS stacked layers
+                fillRoundRect(ctx, x + 0.5f, y + 0.6f, size - 1f, size * 0.34f, 0.8f, color);
+                drawRoundBorder(ctx, x + 0.5f, y + size * 0.54f, size - 1f, size * 0.36f, 0.8f, 1.0f, color);
+            }
+            case 6 -> { // GEAR ring + 4 cardinal ticks
+                drawRingArc(ctx, cx, cy, r * 0.68f, 1.4f, 0f, (float) (Math.PI * 2.0), 16, color, color);
+                fillRoundRect(ctx, cx - 0.7f, y, 1.4f, size * 0.24f, 0.4f, color);
+                fillRoundRect(ctx, cx - 0.7f, y + size * 0.76f, 1.4f, size * 0.24f, 0.4f, color);
+                fillRoundRect(ctx, x, cy - 0.7f, size * 0.24f, 1.4f, 0.4f, color);
+                fillRoundRect(ctx, x + size * 0.76f, cy - 0.7f, size * 0.24f, 1.4f, 0.4f, color);
+            }
+            case 7 -> { // VIDEO monitor frame + base
+                drawRoundBorder(ctx, x + 0.3f, y + 0.8f, size - 0.6f, size * 0.62f, 1.0f, 1.1f, color);
+                fillRoundRect(ctx, cx - size * 0.24f, y + size * 0.80f, size * 0.48f, 1.2f, 0.5f, color);
+            }
+            case 8 -> { // QUIT X cross
+                float t = 0.75f;
+                setup2D();
+                BufferBuilder buf = Tessellator.getInstance().begin(VertexFormat.DrawMode.TRIANGLES, VertexFormats.POSITION_COLOR);
+                // Diagonal \
+                putTri(buf, mat, x + 1f - t, y + 1f + t, color, x + size - 1f - t, y + size - 1f + t, color, x + size - 1f + t, y + size - 1f - t, color);
+                putTri(buf, mat, x + 1f - t, y + 1f + t, color, x + size - 1f + t, y + size - 1f - t, color, x + 1f + t, y + 1f - t, color);
+                // Diagonal /
+                putTri(buf, mat, x + size - 1f - t, y + 1f - t, color, x + 1f - t, y + size - 1f - t, color, x + 1f + t, y + size - 1f + t, color);
+                putTri(buf, mat, x + size - 1f - t, y + 1f - t, color, x + 1f + t, y + size - 1f + t, color, x + size - 1f + t, y + 1f + t, color);
+                drawBuilt(buf);
+                teardown2D();
+            }
+            default -> {}
+        }
+    }
+
+    /**
+     * Emits a solid axis-aligned quad into an active POSITION_COLOR QUADS BufferBuilder.
+     */
+    public static BufferBuilder beginQuads() {
+        setup2D();
+        return Tessellator.getInstance().begin(VertexFormat.DrawMode.QUADS, VertexFormats.POSITION_COLOR);
+    }
+
+    public static void putQuad(BufferBuilder buf, Matrix4f mat, float x, float y, float w, float h, int color) {
+        putVertex(buf, mat, x, y + h, color);
+        putVertex(buf, mat, x + w, y + h, color);
+        putVertex(buf, mat, x + w, y, color);
+        putVertex(buf, mat, x, y, color);
+    }
+
+    public static void endQuads(BufferBuilder buf) {
+        drawBuilt(buf);
+        teardown2D();
+    }
+
     private static void putTri(BufferBuilder buf, Matrix4f mat,
                                float x1, float y1, int c1,
                                float x2, float y2, int c2,

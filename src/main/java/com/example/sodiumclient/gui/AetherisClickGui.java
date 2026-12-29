@@ -351,11 +351,8 @@ public class AetherisClickGui extends Screen {
     }
 
     @Override
-    public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
-        AetherisRender.beginFrame();
-        fadeAnim = AetherisRender.lerp(fadeAnim, 1.0f, 11f);
+    public void renderBackground(DrawContext ctx, int mouseX, int mouseY, float delta) {
         float alpha = AetherisRender.easeOutCubic(fadeAnim);
-
         boolean inWorld = (this.client != null && this.client.world != null);
         if (inWorld) {
             AetherisRender.fillRectGradient(ctx, 0, 0, this.width, this.height,
@@ -366,6 +363,20 @@ public class AetherisClickGui extends Screen {
         } else {
             AetherisRender.drawAmbientBackdrop(ctx, this.width, this.height, false);
         }
+    }
+
+    @Override
+    protected void applyBlur(float delta) {
+        // Skip vanilla post-process blur so cards and text remain razor sharp
+    }
+
+    @Override
+    public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
+        AetherisRender.beginFrame();
+        fadeAnim = AetherisRender.lerp(fadeAnim, 1.0f, 11f);
+        float alpha = AetherisRender.easeOutCubic(fadeAnim);
+
+        this.renderBackground(ctx, mouseX, mouseY, delta);
 
         // Main frosted glass window
         AetherisCard.draw(ctx, panelX, panelY, panelW, panelH, 11f, false, true, AetherisTheme.GLASS_PANEL, alpha);
@@ -375,7 +386,7 @@ public class AetherisClickGui extends Screen {
                 "§b§lAETHERIS §fCLICKGUI",
                 panelX + 14, panelY + 12, AetherisTheme.withAlpha(AetherisTheme.TEXT_PRIMARY, alpha));
         ctx.drawTextWithShadow(this.textRenderer,
-                "v5.0 • " + SodiumClientMod.CONFIG.creditName,
+                "v5.1.0 • " + SodiumClientMod.CONFIG.creditName,
                 panelX + 14, panelY + 23, AetherisTheme.withAlpha(AetherisTheme.TEXT_MUTED, alpha));
 
         // Search input glass box

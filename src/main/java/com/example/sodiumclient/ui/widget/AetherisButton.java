@@ -10,7 +10,8 @@ import net.minecraft.client.gui.widget.ClickableWidget;
 import net.minecraft.text.Text;
 
 /**
- * Custom rounded glass button with ease-out hover scale/glow animation and gradient border.
+ * Custom rounded glass button with ease-out hover scale/glow animation, gradient border,
+ * exact scaled hit-testing, and uniform crisp vector mini-icons (zero uneven Unicode glyphs).
  * Extends ClickableWidget directly so global PressableWidgetMixin does not override its look.
  */
 public class AetherisButton extends ClickableWidget {
@@ -22,23 +23,38 @@ public class AetherisButton extends ClickableWidget {
         TAB_IDLE
     }
 
+    public enum Icon {
+        NONE(0),
+        PLAY(1),
+        GLOBE(2),
+        MODULES(3),
+        COSMETICS(4),
+        MODS(5),
+        GEAR(6),
+        VIDEO(7),
+        QUIT(8);
+
+        final int id;
+        Icon(int id) { this.id = id; }
+    }
+
     private final Runnable onPress;
-    private final String glyph;
+    private final Icon icon;
     private Style style;
     private float hoverAnim = 0f;
     private float radius = 6f;
     private float alphaFactor = 1f;
 
-    public AetherisButton(int x, int y, int width, int height, String label, String glyph,
+    public AetherisButton(int x, int y, int width, int height, String label, Icon icon,
                           Style style, Runnable onPress) {
         super(x, y, width, height, Text.literal(label));
-        this.glyph = glyph;
+        this.icon = (icon != null) ? icon : Icon.NONE;
         this.style = style;
         this.onPress = onPress;
     }
 
     public AetherisButton(int x, int y, int width, int height, String label, Style style, Runnable onPress) {
-        this(x, y, width, height, label, null, style, onPress);
+        this(x, y, width, height, label, Icon.NONE, style, onPress);
     }
 
     public AetherisButton radius(float radius) {
@@ -55,6 +71,23 @@ public class AetherisButton extends ClickableWidget {
     }
 
     @Override
+    public boolean isMouseOver(double mouseX, double mouseY) {
+        return this.active && this.visible
+                && mouseX >= this.getX() && mouseX <= this.getX() + this.getWidth()
+                && mouseY >= this.getY() && mouseY <= this.getY() + this.getHeight();
+    }
+
+    @Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (button == 0 && this.isMouseOver(mouseX, mouseY)) {
+            this.playDownSound(MinecraftClient.getInstance().getSoundManager());
+            this.onClick(mouseX, mouseY);
+            return true;
+        }
+        return false;
+    }
+
+    @Override
     public void onClick(double mouseX, double mouseY) {
         if (this.active && this.visible && this.onPress != null) {
             this.onPress.run();
@@ -66,7 +99,7 @@ public class AetherisButton extends ClickableWidget {
         float target = (this.active && this.isHovered()) ? 1f : 0f;
         hoverAnim = AetherisRender.lerp(hoverAnim, target, 14f);
 
-        float scale = 1.0f + hoverAnim * 0.018f;
+        float scale = 1.0f + hoverAnim * 0.016f;
         float w = this.getWidth() * scale;
         float h = this.getHeight() * scale;
         float x = this.getX() - (w - this.getWidth()) * 0.5f;
@@ -82,7 +115,7 @@ public class AetherisButton extends ClickableWidget {
             case PRIMARY -> {
                 int left = AetherisRender.lerpColor(AetherisTheme.withAlpha(c1, 0.24f), AetherisTheme.withAlpha(c1, 0.42f), hoverAnim);
                 int right = AetherisRender.lerpColor(AetherisTheme.withAlpha(c2, 0.26f), AetherisTheme.withAlpha(c2, 0.46f), hoverAnim);
-                AetherisRender.fillRoundShadow(ctx, x, y, w, h, r, 4f + hoverAnim * 3f,
+                AetherisRender.fillRoundShadow(ctx, x, y, w, h, r, 4f + hoverAnim * 2.5f,
                         AetherisTheme.withAlpha(c1, (0.18f + hoverAnim * 0.20f) * alphaFactor));
                 AetherisRender.fillRoundGradient(ctx, x, y, w, h, r,
                         AetherisTheme.withAlpha(left, alphaFactor),
@@ -135,23 +168,40 @@ public class AetherisButton extends ClickableWidget {
             }
         }
 
-        // Crisp label text
         TextRenderer tr = MinecraftClient.getInstance().textRenderer;
         String label = this.getMessage().getString();
-        String fullText = (glyph != null && !glyph.isEmpty()) ? glyph + "  " + label : label;
         int textColor = switch (style) {
             case TAB_IDLE -> AetherisRender.lerpColor(AetherisTheme.TEXT_MUTED, AetherisTheme.TEXT_PRIMARY, hoverAnim);
             case DANGER -> AetherisRender.lerpColor(0xFFFCA5A5, AetherisTheme.TEXT_PRIMARY, hoverAnim);
             default -> this.active ? AetherisTheme.TEXT_PRIMARY : AetherisTheme.TEXT_DIM;
         };
 
-        int maxW = Math.max(12, Math.round(w) - 10);
-        if (tr.getWidth(fullText) > maxW) {
-            fullText = tr.trimToWidth(fullText, maxW);
+        boolean hasIcon = (this.icon != Icon.NONE);
+        float iconSize = 8f;
+        float iconGap = 6f;
+        int maxTextW = Math.max(10, Math.round(w) - (hasIcon ? 26 : 10));
+        if (tr.getWidth(label) > maxTextW) {
+            label = tr.trimToWidth(label, maxTextW);
         }
-        int tx = Math.round(x + (w - tr.getWidth(fullText)) * 0.5f);
+
+        int labelW = tr.getWidth(label);
+        float totalW = hasIcon ? (iconSize + iconGap + labelW) : labelW;
+        float startX = x + (w - totalW) * 0.5f;
+
+        if (hasIcon) {
+            int iconColor = switch (style) {
+                case PRIMARY -> AetherisRender.lerpColor(c1, AetherisTheme.TEXT_PRIMARY, hoverAnim * 0.6f);
+                case DANGER -> AetherisRender.lerpColor(0xFFF87171, AetherisTheme.TEXT_PRIMARY, hoverAnim * 0.5f);
+                default -> AetherisRender.lerpColor(AetherisTheme.TEXT_MUTED, c1, hoverAnim);
+            };
+            AetherisRender.drawMiniIcon(ctx, this.icon.id, startX, y + (h - iconSize) * 0.5f, iconSize,
+                    AetherisTheme.withAlpha(iconColor, alphaFactor));
+        }
+
+        int tx = Math.round(hasIcon ? (startX + iconSize + iconGap) : startX);
         int ty = Math.round(y + (h - 8f) * 0.5f);
-        ctx.drawTextWithShadow(tr, fullText, tx, ty, AetherisTheme.withAlpha(textColor, alphaFactor));
+        ctx.drawTextWithShadow(tr, label, tx, ty, AetherisTheme.withAlpha(textColor, alphaFactor));
+        AetherisRender.flush(ctx);
     }
 
     @Override

@@ -153,14 +153,24 @@ public class HudEditorScreen extends Screen {
     }
 
     @Override
-    public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
-        AetherisRender.beginFrame();
+    public void renderBackground(DrawContext ctx, int mouseX, int mouseY, float delta) {
         // Keep game world clearly visible behind translucent editor
         AetherisRender.fillRectGradient(ctx, 0, 0, this.width, this.height,
                 AetherisTheme.withAlpha(0xFF060913, 0.42f),
                 AetherisTheme.withAlpha(0xFF060913, 0.42f),
                 AetherisTheme.withAlpha(0xFF090616, 0.48f),
                 AetherisTheme.withAlpha(0xFF060913, 0.42f));
+    }
+
+    @Override
+    protected void applyBlur(float delta) {
+        // Prevent vanilla blur from blurring draggable HUD boxes
+    }
+
+    @Override
+    public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
+        AetherisRender.beginFrame();
+        this.renderBackground(ctx, mouseX, mouseY, delta);
 
         // Top instructional pill
         String hint = "Drag HUD cards to move (4px snap) • Drag corner dot to resize";
@@ -173,7 +183,11 @@ public class HudEditorScreen extends Screen {
         drawEditorBox(ctx, BoxId.ARMOR, c, "Armor HUD", "Durability", mouseX, mouseY);
         drawEditorBox(ctx, BoxId.POTION, c, "Potion HUD", "Active Effects", mouseX, mouseY);
 
-        super.render(ctx, mouseX, mouseY, delta);
+        for (net.minecraft.client.gui.Element el : this.children()) {
+            if (el instanceof net.minecraft.client.gui.widget.ClickableWidget cw) {
+                cw.render(ctx, mouseX, mouseY, delta);
+            }
+        }
     }
 
     private void drawEditorBox(DrawContext ctx, BoxId id, ClientConfig c, String title, String sub, int mx, int my) {

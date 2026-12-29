@@ -32,7 +32,7 @@ import java.util.Deque;
 
 public class SodiumClientMod implements ClientModInitializer {
     public static final String MOD_ID = "sodiumclient";
-    public static final String VERSION = "5.0.0";
+    public static final String VERSION = "5.1.0";
     public static final Logger LOGGER = LoggerFactory.getLogger("AetherisClient");
     public static final long SESSION_START_MS = System.currentTimeMillis();
 

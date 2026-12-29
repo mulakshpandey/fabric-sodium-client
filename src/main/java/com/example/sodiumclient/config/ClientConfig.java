@@ -29,7 +29,9 @@ public class ClientConfig {
     public boolean customSplashScreen = true;
     public boolean customPauseMenu = true;
     public boolean themeGlobalMenus = true;
+    public boolean mobileSafeMode = true;
     public String themePreset = "Obsidian Cyan";
+    public String capeStyle = "Obsidian Cyan";
 
     // HUD box layout (negative armorX/armorY auto-anchors bottom-right on first render)
     public int hudX = 8;
@@ -101,7 +103,9 @@ public class ClientConfig {
         this.customSplashScreen = fresh.customSplashScreen;
         this.customPauseMenu = fresh.customPauseMenu;
         this.themeGlobalMenus = fresh.themeGlobalMenus;
+        this.mobileSafeMode = fresh.mobileSafeMode;
         this.themePreset = fresh.themePreset;
+        this.capeStyle = fresh.capeStyle;
         resetHudLayout();
         this.lowFireOffset = fresh.lowFireOffset;
         this.lowShieldOffset = fresh.lowShieldOffset;
@@ -140,6 +144,7 @@ public class ClientConfig {
     private void sanitizeAndApplyDefaults() {
         if (creditName == null || creditName.isBlank()) creditName = "mulakshpandey";
         if (themePreset == null || themePreset.isBlank()) themePreset = "Obsidian Cyan";
+        if (capeStyle == null || capeStyle.isBlank()) capeStyle = "Obsidian Cyan";
         if (zoomMode == null || (!zoomMode.equals("Hold") && !zoomMode.equals("Toggle"))) zoomMode = "Hold";
         if (modules == null) modules = new LinkedHashMap<>();
 

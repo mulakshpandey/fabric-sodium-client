@@ -204,8 +204,8 @@ public class HudOverlay implements HudRenderCallback {
         List<String> lines = new ArrayList<>();
         if (c.isEnabled("hud_badge")) {
             lines.add(SodiumClientMod.sodiumLoaded
-                    ? "§bAetheris §7v5 §8• §aSodium"
-                    : "§bAetheris §7v5 §8• §eFabric");
+                    ? "§bAetheris §7v5.1.0 §8• §aSodium"
+                    : "§bAetheris §7v5.1.0 §8• §eFabric");
         }
         if (c.isEnabled("hud_fps")) {
             lines.add("§7FPS §f" + mc.getCurrentFps());

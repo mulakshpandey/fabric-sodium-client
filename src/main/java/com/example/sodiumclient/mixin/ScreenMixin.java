@@ -57,4 +57,12 @@ public abstract class ScreenMixin {
         ci.cancel();
         AetherisRender.fillRoundRect(ctx, x, y, width, height, 6f, AetherisTheme.withAlpha(AetherisTheme.GLASS_PANEL, 0.65f));
     }
+
+    @Inject(method = "applyBlur", at = @At("HEAD"), cancellable = true)
+    private void aetheris$skipDoubleBlur(float delta, CallbackInfo ci) {
+        Screen self = (Screen) (Object) this;
+        if (AetherisScreenUtil.shouldThemeScreen(self)) {
+            ci.cancel();
+        }
+    }
 }

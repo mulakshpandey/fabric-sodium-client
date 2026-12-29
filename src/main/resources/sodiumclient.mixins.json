@@ -25,7 +25,8 @@
     "ParticleManagerMixin",
     "WorldRendererMixin",
     "WorldMixin",
-    "ChatHudMixin"
+    "ChatHudMixin",
+    "AbstractClientPlayerEntityMixin"
   ],
   "injectors": {
     "defaultRequire": 1

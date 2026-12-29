@@ -3,7 +3,7 @@
   "id": "sodiumclient",
   "version": "${version}",
   "name": "Aetheris Client",
-  "description": "Aetheris Client v5.0 — cohesive obsidian vector UI, real PvP/HUD/Performance modules, and Sodium-compatible optimizations for Fabric 1.21.1 by mulakshpandey.",
+  "description": "Aetheris Client v5.1.0 — cohesive obsidian vector UI, real PvP/HUD/Performance modules, and Sodium-compatible optimizations for Fabric 1.21.1 by mulakshpandey.",
   "icon": "assets/sodiumclient/icon.png",
   "authors": [
     "mulakshpandey"
