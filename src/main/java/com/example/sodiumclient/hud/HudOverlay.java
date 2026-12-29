@@ -2,111 +2,298 @@ package com.example.sodiumclient.hud;
 
 import com.example.sodiumclient.SodiumClientMod;
 import com.example.sodiumclient.config.ClientConfig;
+import com.example.sodiumclient.gui.HudEditorScreen;
+import com.example.sodiumclient.ui.AetherisRender;
+import com.example.sodiumclient.ui.AetherisTheme;
+import com.example.sodiumclient.ui.widget.AetherisCard;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.network.PlayerListEntry;
 import net.minecraft.client.render.RenderTickCounter;
+import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.math.Direction;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 
+/**
+ * Vector-styled obsidian HUD overlays for Aetheris Client v5.0.
+ * Zero DrawContext.fill boxes; uses AetherisRender rounded glass cards and live animations.
+ */
 public class HudOverlay implements HudRenderCallback {
+    private static int lastHudW = 112;
+    private static int lastHudH = 54;
+    private static int lastArmorW = 54;
+    private static int lastArmorH = 74;
+    private static int lastPotionW = 104;
+    private static int lastPotionH = 44;
+
+    public static int getLastHudW() { return lastHudW; }
+    public static int getLastHudH() { return lastHudH; }
+    public static int getLastArmorW() { return lastArmorW; }
+    public static int getLastArmorH() { return lastArmorH; }
+    public static int getLastPotionW() { return lastPotionW; }
+    public static int getLastPotionH() { return lastPotionH; }
+
+    public static int resolveArmorX(ClientConfig c, int screenW) {
+        int raw = (c.armorX < 0) ? (screenW - Math.round(lastArmorW * c.armorScale) - 8) : c.armorX;
+        return AetherisRender.clampInt(raw, 0, Math.max(0, screenW - 24));
+    }
+
+    public static int resolveArmorY(ClientConfig c, int screenH) {
+        int raw = (c.armorY < 0) ? (screenH - Math.round(lastArmorH * c.armorScale) - 8) : c.armorY;
+        return AetherisRender.clampInt(raw, 0, Math.max(0, screenH - 24));
+    }
+
+    public static int resolvePotionX(ClientConfig c, int screenW) {
+        int raw = (c.potionX < 0) ? (screenW - Math.round(lastPotionW * c.potionScale) - 8) : c.potionX;
+        return AetherisRender.clampInt(raw, 0, Math.max(0, screenW - 24));
+    }
+
+    public static int resolvePotionY(ClientConfig c, int screenH) {
+        return AetherisRender.clampInt(c.potionY, 0, Math.max(0, screenH - 24));
+    }
+
     @Override
-    public void onHudRender(DrawContext drawContext, RenderTickCounter tickCounter) {
+    public void onHudRender(DrawContext ctx, RenderTickCounter tickCounter) {
+        MinecraftClient mc = MinecraftClient.getInstance();
+        if (mc.player == null) return;
+        // Avoid double-drawing while HudEditorScreen renders interactive preview boxes
+        if (mc.currentScreen instanceof HudEditorScreen) return;
+
         ClientConfig c = SodiumClientMod.CONFIG;
-        MinecraftClient client = MinecraftClient.getInstance();
-        if (client.player == null) return;
-        if (c.isEnabled("hide_hud_f3") && client.getDebugHud().shouldShowDebugHud()) return;
+        if (!c.isEnabled("hud_master")) return;
+        if (c.isEnabled("hud_hide_f3") && mc.getDebugHud().shouldShowDebugHud()) return;
 
-        TextRenderer tr = client.textRenderer;
+        AetherisRender.beginFrame();
+        TextRenderer tr = mc.textRenderer;
+        int sw = mc.getWindow().getScaledWidth();
+        int sh = mc.getWindow().getScaledHeight();
 
-        // Keystrokes overlay (uses draggable layout coords)
-        if (c.isEnabled("hud_keystrokes")) {
-            int kx = c.keystrokesX;
-            int ky = c.keystrokesY;
-            drawKey(drawContext, tr, "W", kx + 22, ky, client.options.forwardKey.isPressed());
-            drawKey(drawContext, tr, "A", kx, ky + 22, client.options.leftKey.isPressed());
-            drawKey(drawContext, tr, "S", kx + 22, ky + 22, client.options.backKey.isPressed());
-            drawKey(drawContext, tr, "D", kx + 44, ky + 22, client.options.rightKey.isPressed());
-        }
+        // 1. Main Stats HUD Card
+        List<String> lines = buildMainLines(mc, c);
+        if (!lines.isEmpty()) {
+            int maxLineW = 60;
+            for (String s : lines) {
+                maxLineW = Math.max(maxLineW, tr.getWidth(s));
+            }
+            boolean showRamBar = c.isEnabled("hud_ram");
+            lastHudW = maxLineW + 14;
+            lastHudH = 8 + lines.size() * 10 + (showRamBar ? 7 : 0);
 
-        // Main HUD panel
-        if (c.isEnabled("hud_master") || c.isEnabled("hud_fps") || c.isEnabled("hud_coords") || c.isEnabled("hud_ping")) {
-            List<String> lines = new ArrayList<>();
-            if (c.isEnabled("badge")) {
-                lines.add(SodiumClientMod.sodiumLoaded
-                        ? "§bAetheris v4 §8| §aSodium"
-                        : "§bAetheris v4 §8| §eVanilla");
+            int hx = AetherisRender.clampInt(c.hudX, 0, Math.max(0, sw - 24));
+            int hy = AetherisRender.clampInt(c.hudY, 0, Math.max(0, sh - 24));
+
+            ctx.getMatrices().push();
+            ctx.getMatrices().translate(hx, hy, 0f);
+            ctx.getMatrices().scale(c.hudScale, c.hudScale, 1f);
+
+            AetherisCard.draw(ctx, 0, 0, lastHudW, lastHudH, 6f, false, true, AetherisTheme.GLASS_PANEL, 0.94f);
+            int ly = 6;
+            for (String line : lines) {
+                ctx.drawTextWithShadow(tr, line, 7, ly, AetherisTheme.TEXT_PRIMARY);
+                ly += 10;
             }
-            if (c.isEnabled("hud_fps")) lines.add("§7FPS: §f" + client.getCurrentFps());
-            if (c.isEnabled("hud_cps") || c.isEnabled("cps_counter")) {
-                lines.add("§7CPS: §f" + SodiumClientMod.getLeftCps() + " §8| §f" + SodiumClientMod.getRightCps());
-            }
-            if (c.isEnabled("hud_ping") && client.getNetworkHandler() != null) {
-                PlayerListEntry e = client.getNetworkHandler().getPlayerListEntry(client.player.getUuid());
-                lines.add("§7Ping: §f" + (e != null ? e.getLatency() : 0) + "ms");
-            }
-            if (c.isEnabled("hud_coords")) {
-                lines.add(String.format("§7XYZ: §f%.0f %.0f %.0f",
-                        client.player.getX(), client.player.getY(), client.player.getZ()));
-            }
-            if (c.isEnabled("hud_compass")) {
-                Direction d = client.player.getHorizontalFacing();
-                lines.add("§7Dir: §f" + d.getName().toUpperCase());
-            }
-            if (c.isEnabled("hud_speed")) {
-                double dx = client.player.getX() - client.player.prevX;
-                double dz = client.player.getZ() - client.player.prevZ;
-                lines.add(String.format("§7Speed: §f%.1f b/s", Math.sqrt(dx * dx + dz * dz) * 20.0));
-            }
-            if (c.isEnabled("hud_ram")) {
+            if (showRamBar) {
                 Runtime rt = Runtime.getRuntime();
-                long usedMb = (rt.totalMemory() - rt.freeMemory()) / (1024 * 1024);
-                long maxMb = rt.maxMemory() / (1024 * 1024);
-                lines.add("§7RAM: §f" + usedMb + "/" + maxMb + " MB");
+                long used = Math.max(0L, rt.totalMemory() - rt.freeMemory());
+                long max = Math.max(1L, rt.maxMemory());
+                float pct = AetherisRender.clamp((float) used / max, 0f, 1f);
+                AetherisRender.flush(ctx);
+                AetherisRender.fillRoundRect(ctx, 7, ly + 1, lastHudW - 14, 3.5f, 1.75f, AetherisTheme.OFF_TRACK);
+                AetherisRender.fillRoundGradient(ctx, 7, ly + 1, Math.max(4f, (lastHudW - 14) * pct), 3.5f, 1.75f,
+                        AetherisTheme.accentPrimary(), AetherisTheme.accentSecondary(),
+                        AetherisTheme.accentSecondary(), AetherisTheme.accentPrimary());
             }
-            if (c.isEnabled("hud_clock") && client.world != null) {
-                long tod = client.world.getTimeOfDay() % 24000L;
-                lines.add(String.format("§7Time: §f%02d:%02d", (int) ((tod / 1000L + 6) % 24), (int) ((tod % 1000L) * 60 / 1000L)));
-            }
+            ctx.getMatrices().pop();
+        }
 
-            if (!lines.isEmpty()) {
-                drawContext.getMatrices().push();
-                float scale = Math.max(0.7f, Math.min(1.5f, c.hudScale));
-                drawContext.getMatrices().scale(scale, scale, 1.0f);
-                int x = c.hudX;
-                int y = c.hudY;
-                for (String line : lines) {
-                    int w = tr.getWidth(line);
-                    drawContext.fill(x - 2, y - 1, x + w + 2, y + 9, 0x99070B14);
-                    drawContext.drawTextWithShadow(tr, line, x, y, 0xFFFFFF);
-                    y += 11;
+        // 2. Keystrokes Card (WASD + Space + LMB/RMB)
+        if (c.isEnabled("hud_keystrokes")) {
+            int kx = AetherisRender.clampInt(c.keystrokesX, 0, Math.max(0, sw - 24));
+            int ky = AetherisRender.clampInt(c.keystrokesY, 0, Math.max(0, sh - 24));
+
+            ctx.getMatrices().push();
+            ctx.getMatrices().translate(kx, ky, 0f);
+            ctx.getMatrices().scale(c.keystrokesScale, c.keystrokesScale, 1f);
+
+            drawKeyBox(ctx, tr, 22, 0, 20, 20, "W", mc.options.forwardKey.isPressed());
+            drawKeyBox(ctx, tr, 0, 22, 20, 20, "A", mc.options.leftKey.isPressed());
+            drawKeyBox(ctx, tr, 22, 22, 20, 20, "S", mc.options.backKey.isPressed());
+            drawKeyBox(ctx, tr, 44, 22, 20, 20, "D", mc.options.rightKey.isPressed());
+            drawKeyBox(ctx, tr, 0, 44, 31, 16, "LMB", mc.options.attackKey.isPressed());
+            drawKeyBox(ctx, tr, 33, 44, 31, 16, "RMB", mc.options.useKey.isPressed());
+            drawKeyBox(ctx, tr, 0, 62, 64, 12, "───", mc.options.jumpKey.isPressed());
+
+            ctx.getMatrices().pop();
+        }
+
+        // 3. Armor HUD
+        if (c.isEnabled("hud_armor")) {
+            List<ItemStack> armor = new ArrayList<>(4);
+            for (ItemStack s : mc.player.getInventory().armor) {
+                if (!s.isEmpty()) armor.add(s);
+            }
+            if (!armor.isEmpty()) {
+                lastArmorW = 54;
+                lastArmorH = armor.size() * 18 + 6;
+                int ax = resolveArmorX(c, sw);
+                int ay = resolveArmorY(c, sh);
+
+                ctx.getMatrices().push();
+                ctx.getMatrices().translate(ax, ay, 0f);
+                ctx.getMatrices().scale(c.armorScale, c.armorScale, 1f);
+
+                AetherisCard.draw(ctx, 0, 0, lastArmorW, lastArmorH, 6f, false, false, AetherisTheme.GLASS_PANEL, 0.90f);
+                int iy = 3;
+                for (int i = armor.size() - 1; i >= 0; i--) {
+                    ItemStack stack = armor.get(i);
+                    ctx.drawItem(stack, 4, iy);
+                    if (stack.isDamageable()) {
+                        int rem = Math.max(0, stack.getMaxDamage() - stack.getDamage());
+                        int pct = Math.round((rem * 100f) / Math.max(1, stack.getMaxDamage()));
+                        int col = pct > 50 ? AetherisTheme.TEXT_PRIMARY : (pct > 25 ? 0xFFFACC15 : AetherisTheme.DANGER);
+                        ctx.drawTextWithShadow(tr, pct + "%", 23, iy + 4, col);
+                    }
+                    iy += 18;
                 }
-                drawContext.getMatrices().pop();
+                ctx.getMatrices().pop();
             }
         }
 
-        // Armor HUD
-        if (c.isEnabled("hud_armor") || c.isEnabled("armor_hud_combat")) {
-            int sw = client.getWindow().getScaledWidth();
-            int sh = client.getWindow().getScaledHeight();
-            int ay = sh - 22;
-            for (ItemStack stack : client.player.getInventory().armor) {
-                if (stack.isEmpty()) continue;
-                drawContext.drawItem(stack, sw - 22, ay);
-                drawContext.drawItemInSlot(tr, stack, sw - 22, ay);
-                ay -= 18;
+        // 4. Potion HUD
+        if (c.isEnabled("hud_potion")) {
+            Collection<StatusEffectInstance> effects = mc.player.getStatusEffects();
+            if (!effects.isEmpty()) {
+                List<String> plines = new ArrayList<>();
+                int maxW = 68;
+                for (StatusEffectInstance inst : effects) {
+                    String name = inst.getEffectType().value().getName().getString();
+                    int amp = inst.getAmplifier();
+                    if (amp > 0) name += " " + (amp + 1);
+                    String dur = inst.isInfinite() ? "∞" : formatTicks(inst.getDuration());
+                    String row = name + " §7" + dur;
+                    plines.add(row);
+                    maxW = Math.max(maxW, tr.getWidth(row));
+                }
+                lastPotionW = maxW + 14;
+                lastPotionH = plines.size() * 11 + 8;
+                int px = resolvePotionX(c, sw);
+                int py = resolvePotionY(c, sh);
+
+                ctx.getMatrices().push();
+                ctx.getMatrices().translate(px, py, 0f);
+                ctx.getMatrices().scale(c.potionScale, c.potionScale, 1f);
+
+                AetherisCard.draw(ctx, 0, 0, lastPotionW, lastPotionH, 6f, false, true, AetherisTheme.GLASS_PANEL, 0.90f);
+                int ry = 5;
+                for (String row : plines) {
+                    ctx.drawTextWithShadow(tr, row, 7, ry, AetherisTheme.TEXT_PRIMARY);
+                    ry += 11;
+                }
+                ctx.getMatrices().pop();
             }
         }
     }
 
-    private void drawKey(DrawContext ctx, TextRenderer tr, String label, int x, int y, boolean pressed) {
-        ctx.fill(x, y, x + 20, y + 20, pressed ? 0xCC00F0FF : 0x99070B14);
-        ctx.drawBorder(x, y, 20, 20, pressed ? 0xFFFFFFFF : 0xFF00F0FF);
-        ctx.drawCenteredTextWithShadow(tr, label, x + 10, y + 6, pressed ? 0x000000 : 0xFFFFFF);
+    private List<String> buildMainLines(MinecraftClient mc, ClientConfig c) {
+        List<String> lines = new ArrayList<>();
+        if (c.isEnabled("hud_badge")) {
+            lines.add(SodiumClientMod.sodiumLoaded
+                    ? "§bAetheris §7v5 §8• §aSodium"
+                    : "§bAetheris §7v5 §8• §eFabric");
+        }
+        if (c.isEnabled("hud_fps")) {
+            lines.add("§7FPS §f" + mc.getCurrentFps());
+        }
+        if (c.isEnabled("cps_counter")) {
+            lines.add("§7CPS §f" + SodiumClientMod.getLeftCps() + " §8| §f" + SodiumClientMod.getRightCps());
+        }
+        if (c.isEnabled("reach_display")) {
+            double reach = SodiumClientMod.getLastReachBlocks();
+            if (reach > 0.01) {
+                lines.add(String.format("§7Reach §b%.2fb", reach));
+            }
+        }
+        if (c.isEnabled("hud_ping") && mc.player != null && mc.getNetworkHandler() != null) {
+            PlayerListEntry e = mc.getNetworkHandler().getPlayerListEntry(mc.player.getUuid());
+            String pingStr = mc.isInSingleplayer() ? "Local" : ((e != null ? e.getLatency() : 0) + "ms");
+            lines.add("§7Ping §f" + pingStr);
+        }
+        if (c.isEnabled("hud_coords") && mc.player != null) {
+            lines.add(String.format("§7XYZ §f%.0f %.0f %.0f",
+                    mc.player.getX(), mc.player.getY(), mc.player.getZ()));
+        }
+        if (c.isEnabled("hud_compass") && mc.player != null) {
+            Direction d = mc.player.getHorizontalFacing();
+            float yaw = ((mc.player.getYaw() % 360f) + 360f) % 360f;
+            lines.add(String.format("§7Dir §f%s §8(%.0f°)", d.getName().toUpperCase(), yaw));
+        }
+        if (c.isEnabled("hud_speed") && mc.player != null) {
+            double dx = mc.player.getX() - mc.player.prevX;
+            double dz = mc.player.getZ() - mc.player.prevZ;
+            lines.add(String.format("§7Spd §f%.1f b/s", Math.sqrt(dx * dx + dz * dz) * 20.0));
+        }
+        if (c.isEnabled("hud_server_ip")) {
+            lines.add("§7Srv §f" + SodiumClientMod.getDisplayServerAddress(mc));
+        }
+        if (c.isEnabled("hud_clock") && mc.world != null) {
+            long tod = mc.world.getTimeOfDay() % 24000L;
+            int hh = (int) ((tod / 1000L + 6) % 24);
+            int mm = (int) ((tod % 1000L) * 60 / 1000L);
+            lines.add(String.format("§7Time §f%02d:%02d", hh, mm));
+        }
+        if (c.isEnabled("hud_ram")) {
+            Runtime rt = Runtime.getRuntime();
+            long used = (rt.totalMemory() - rt.freeMemory()) / (1024L * 1024L);
+            long max = rt.maxMemory() / (1024L * 1024L);
+            lines.add("§7RAM §f" + used + "/" + max + "M");
+        }
+        return lines;
+    }
+
+    private static void drawKeyBox(DrawContext ctx, TextRenderer tr, int x, int y, int w, int h,
+                                   String label, boolean pressed) {
+        AetherisRender.flush(ctx);
+        int bg = pressed ? AetherisTheme.withAlpha(AetherisTheme.accentPrimary(), 0.72f) : AetherisTheme.GLASS_PANEL;
+        AetherisRender.fillRoundRect(ctx, x, y, w, h, 4.5f, bg);
+        int border = pressed ? AetherisTheme.TEXT_PRIMARY : AetherisTheme.INNER_BORDER;
+        AetherisRender.drawRoundBorder(ctx, x, y, w, h, 4.5f, 1.1f, border);
+        int tx = x + (w - tr.getWidth(label)) / 2;
+        int ty = y + (h - 8) / 2;
+        ctx.drawTextWithShadow(tr, label, tx, ty, pressed ? 0xFF060913 : AetherisTheme.TEXT_PRIMARY);
+    }
+
+    private static String formatTicks(int ticks) {
+        int secs = Math.max(0, ticks / 20);
+        return String.format("%d:%02d", secs / 60, secs % 60);
+    }
+
+    /**
+     * Crisp vector crosshair drawn by InGameHudMixin when Custom Crosshair is enabled.
+     */
+    public static void renderCustomCrosshair(DrawContext ctx, int sw, int sh) {
+        ClientConfig c = SodiumClientMod.CONFIG;
+        float cx = sw * 0.5f;
+        float cy = sh * 0.5f;
+        float size = c.crosshairSize;
+        float gap = c.crosshairGap;
+        float thick = 1.6f;
+        int cyan = AetherisTheme.accentPrimary();
+        int violet = AetherisTheme.accentSecondary();
+
+        AetherisRender.flush(ctx);
+        // Subtle dark backing for readability on bright skies
+        AetherisRender.fillCircle(ctx, cx, cy, 1.5f, 10, 0xCC060913);
+        // Top, bottom, left, right vector segments
+        AetherisRender.fillRoundRect(ctx, cx - thick * 0.5f, cy - gap - size, thick, size, 0.8f, cyan);
+        AetherisRender.fillRoundRect(ctx, cx - thick * 0.5f, cy + gap, thick, size, 0.8f, violet);
+        AetherisRender.fillRoundRect(ctx, cx - gap - size, cy - thick * 0.5f, size, thick, 0.8f, cyan);
+        AetherisRender.fillRoundRect(ctx, cx + gap, cy - thick * 0.5f, size, thick, 0.8f, violet);
+        AetherisRender.fillCircle(ctx, cx, cy, 1.1f, 10, AetherisTheme.TEXT_PRIMARY);
     }
 }

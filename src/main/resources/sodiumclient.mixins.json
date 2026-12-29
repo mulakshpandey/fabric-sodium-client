@@ -4,12 +4,28 @@
   "package": "com.example.sodiumclient.mixin",
   "compatibilityLevel": "JAVA_21",
   "client": [
-    "GameRendererMixin",
-    "InGameOverlayRendererMixin",
-    "HeldItemRendererMixin",
-    "TitleScreenMixin",
+    "ScreenAccessor",
+    "SimpleOptionAccessor",
     "SplashOverlayMixin",
-    "PauseScreenMixin"
+    "TitleScreenMixin",
+    "GameMenuScreenMixin",
+    "ConnectScreenMixin",
+    "ScreenMixin",
+    "EntryListWidgetMixin",
+    "PressableWidgetMixin",
+    "SliderWidgetMixin",
+    "GameRendererMixin",
+    "LightmapTextureManagerMixin",
+    "InGameOverlayRendererMixin",
+    "BackgroundRendererMixin",
+    "HeldItemRendererMixin",
+    "InGameHudMixin",
+    "BossBarHudMixin",
+    "EntityRenderDispatcherMixin",
+    "ParticleManagerMixin",
+    "WorldRendererMixin",
+    "WorldMixin",
+    "ChatHudMixin"
   ],
   "injectors": {
     "defaultRequire": 1

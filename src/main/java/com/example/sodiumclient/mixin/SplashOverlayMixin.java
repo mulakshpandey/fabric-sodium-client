@@ -1,16 +1,18 @@
 package com.example.sodiumclient.mixin;
 
 import com.example.sodiumclient.SodiumClientMod;
+import com.example.sodiumclient.ui.AetherisRender;
+import com.example.sodiumclient.ui.AetherisTheme;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.SplashOverlay;
 import net.minecraft.resource.ResourceReload;
-import net.minecraft.text.Text;
 import net.minecraft.util.Util;
 import net.minecraft.util.math.MathHelper;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -27,57 +29,96 @@ public abstract class SplashOverlayMixin {
     @Shadow private long reloadCompleteTime;
     @Shadow private long reloadStartTime;
 
+    @Unique
+    private boolean aetheris$completed = false;
+
     @Inject(method = "render", at = @At("HEAD"), cancellable = true)
-    private void aetheris$renderAnimatedSplash(DrawContext context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
+    private void aetheris$renderVectorSplash(DrawContext ctx, int mouseX, int mouseY, float delta, CallbackInfo ci) {
         if (!SodiumClientMod.CONFIG.customSplashScreen) {
             return;
         }
         ci.cancel();
 
-        int w = context.getScaledWindowWidth();
-        int h = context.getScaledWindowHeight();
+        AetherisRender.beginFrame();
+        int w = ctx.getScaledWindowWidth();
+        int h = ctx.getScaledWindowHeight();
         long now = Util.getMeasuringTimeMs();
 
-        float targetProgress = this.reload.getProgress();
-        this.progress = MathHelper.clamp(this.progress * 0.92f + targetProgress * 0.08f, 0.0f, 1.0f);
+        float target = MathHelper.clamp(this.reload.getProgress(), 0.0f, 1.0f);
+        this.progress = MathHelper.clamp(this.progress * 0.88f + target * 0.12f, 0.0f, 1.0f);
 
-        // Deep midnight-blue / obsidian gradient (replaces Mojang red)
-        context.fillGradient(0, 0, w, h, 0xFF04070F, 0xFF120822);
-
-        // Pulsing glowing cyan crystal emblem
-        double pulse = 0.5 + 0.5 * Math.sin(now * 0.003);
-        int cx = w / 2;
-        int cy = h / 2 - 28;
-        int outer = (int) (18 + pulse * 10);
-        int inner = (int) (10 + pulse * 5);
-
-        int glowColor = ((int) (55 + pulse * 70) << 24) | 0x00F0FF;
-        context.fill(cx - outer, cy - outer, cx + outer, cy + outer, glowColor);
-        context.fill(cx - inner, cy - inner, cx + inner, cy + inner, 0xFF00F0FF);
-        context.fill(cx - inner + 4, cy - inner + 4, cx + inner - 4, cy + inner - 4, 0xFFB800FF);
-
-        // Brand text
-        context.drawCenteredTextWithShadow(this.client.textRenderer,
-                Text.literal("§b§lAETHERIS CLIENT"), cx, cy + 32, 0xFFFFFF);
-        context.drawCenteredTextWithShadow(this.client.textRenderer,
-                Text.literal("§7FABRIC 1.21.1"), cx, cy + 44, 0xAAAAAA);
-        context.drawCenteredTextWithShadow(this.client.textRenderer,
-                Text.literal("§8Created by §d" + SodiumClientMod.CONFIG.creditName), cx, cy + 56, 0xDDDDDD);
-
-        // Animated glowing cyan/violet loading bar
-        int barW = Math.min(240, w - 48);
-        int barH = 8;
-        int barX = (w - barW) / 2;
-        int barY = cy + 74;
-
-        context.fill(barX - 1, barY - 1, barX + barW + 1, barY + barH + 1, 0xFF222A3A);
-        int fillW = (int) (barW * this.progress);
-        if (fillW > 0) {
-            context.fillGradient(barX, barY, barX + fillW, barY + barH, 0xFF00F0FF, 0xFFB800FF);
+        float fadeOut = 1.0f;
+        if (this.reloadCompleteTime > -1L) {
+            float elapsed = (now - this.reloadCompleteTime) / 420.0f;
+            fadeOut = MathHelper.clamp(1.0f - elapsed, 0.0f, 1.0f);
+            if (elapsed >= 1.0f) {
+                if (this.client.currentScreen != null) {
+                    this.client.currentScreen.init(this.client, w, h);
+                }
+                this.client.setOverlay(null);
+                return;
+            }
         }
 
-        // Complete reload cleanly when ready
-        if (this.reload.isComplete()) {
+        // Deep obsidian midnight gradient (zero Mojang red)
+        AetherisRender.fillRectGradient(ctx, 0, 0, w, h,
+                AetherisTheme.withAlpha(AetherisTheme.BACKDROP_SPLASH_A, fadeOut),
+                AetherisTheme.withAlpha(0xFF080E20, fadeOut),
+                AetherisTheme.withAlpha(AetherisTheme.BACKDROP_SPLASH_B, fadeOut),
+                AetherisTheme.withAlpha(0xFF070B19, fadeOut));
+
+        float cx = w * 0.5f;
+        float cy = h * 0.5f - 28f;
+        float crystalSize = Math.max(20f, Math.min(34f, Math.min(w, h) * 0.09f));
+
+        // Pulsing procedural cyan/violet crystal emblem + rotating orbital rings
+        AetherisRender.drawAetherisCrystal(ctx, cx, cy, crystalSize, now);
+
+        // Typography
+        int titleY = Math.round(cy + crystalSize + 14f);
+        ctx.drawCenteredTextWithShadow(this.client.textRenderer,
+                "§b§lAETHERIS CLIENT", Math.round(cx), titleY,
+                AetherisTheme.withAlpha(AetherisTheme.TEXT_PRIMARY, fadeOut));
+        ctx.drawCenteredTextWithShadow(this.client.textRenderer,
+                "FABRIC 1.21.1 • v5.0", Math.round(cx), titleY + 12,
+                AetherisTheme.withAlpha(AetherisTheme.TEXT_MUTED, fadeOut));
+        ctx.drawCenteredTextWithShadow(this.client.textRenderer,
+                "Created by " + SodiumClientMod.CONFIG.creditName, Math.round(cx), titleY + 24,
+                AetherisTheme.withAlpha(AetherisTheme.accentSecondary(), fadeOut));
+
+        // Smooth rounded glowing cyan-to-violet progress bar
+        float barW = Math.min(260f, w - 48f);
+        float barH = 7f;
+        float barX = (w - barW) * 0.5f;
+        float barY = titleY + 42f;
+        float barR = barH * 0.5f;
+
+        AetherisRender.flush(ctx);
+        AetherisRender.fillRoundShadow(ctx, barX, barY, barW, barH, barR, 5f,
+                AetherisTheme.withAlpha(AetherisTheme.accentPrimary(), 0.22f * fadeOut));
+        AetherisRender.fillRoundRect(ctx, barX, barY, barW, barH, barR,
+                AetherisTheme.withAlpha(AetherisTheme.OFF_TRACK, fadeOut));
+        AetherisRender.drawRoundBorder(ctx, barX, barY, barW, barH, barR, 1.0f,
+                AetherisTheme.withAlpha(AetherisTheme.INNER_BORDER, fadeOut));
+
+        float fillW = Math.max(barH, barW * this.progress);
+        if (this.progress > 0.005f) {
+            AetherisRender.fillRoundGradient(ctx, barX, barY, Math.min(barW, fillW), barH, barR,
+                    AetherisTheme.withAlpha(AetherisTheme.accentPrimary(), fadeOut),
+                    AetherisTheme.withAlpha(AetherisTheme.accentSecondary(), fadeOut),
+                    AetherisTheme.withAlpha(AetherisTheme.accentSecondary(), fadeOut),
+                    AetherisTheme.withAlpha(AetherisTheme.accentPrimary(), fadeOut));
+        }
+
+        // Percentage readout
+        String pctText = Math.round(this.progress * 100f) + "%";
+        ctx.drawCenteredTextWithShadow(this.client.textRenderer, pctText, Math.round(cx), Math.round(barY + 12f),
+                AetherisTheme.withAlpha(AetherisTheme.TEXT_MUTED, fadeOut));
+
+        // Finish reload cleanly once ready
+        if (this.reload.isComplete() && !aetheris$completed) {
+            aetheris$completed = true;
+            this.progress = 1.0f;
             try {
                 this.reload.throwException();
                 this.exceptionHandler.accept(Optional.empty());
@@ -87,10 +128,6 @@ public abstract class SplashOverlayMixin {
             if (this.reloadCompleteTime == -1L) {
                 this.reloadCompleteTime = now;
             }
-            if (this.client.currentScreen != null) {
-                this.client.currentScreen.init(this.client, w, h);
-            }
-            this.client.setOverlay(null);
         }
     }
 }

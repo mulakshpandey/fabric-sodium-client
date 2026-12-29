@@ -1,120 +1,186 @@
 package com.example.sodiumclient.mixin;
 
 import com.example.sodiumclient.SodiumClientMod;
-import com.example.sodiumclient.gui.ClientScreen;
+import com.example.sodiumclient.gui.AetherisClickGui;
+import com.example.sodiumclient.module.ModuleCategory;
+import com.example.sodiumclient.ui.AetherisRender;
+import com.example.sodiumclient.ui.AetherisTheme;
+import com.example.sodiumclient.ui.widget.AetherisButton;
+import com.example.sodiumclient.ui.widget.AetherisCard;
 import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.Drawable;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.TitleScreen;
 import net.minecraft.client.gui.screen.multiplayer.MultiplayerScreen;
 import net.minecraft.client.gui.screen.option.OptionsScreen;
 import net.minecraft.client.gui.screen.world.SelectWorldScreen;
-import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.text.Text;
 import net.minecraft.util.Util;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+import java.util.ArrayList;
+import java.util.List;
+
 @Mixin(TitleScreen.class)
 public abstract class TitleScreenMixin extends Screen {
+    @Unique
+    private float aetheris$fade = 0f;
+    @Unique
+    private int aetheris$cardX, aetheris$cardY, aetheris$cardW, aetheris$cardH;
+    @Unique
+    private final List<AetherisButton> aetheris$buttons = new ArrayList<>();
+
     protected TitleScreenMixin(Text title) {
         super(title);
     }
 
     @Inject(method = "init", at = @At("TAIL"))
-    private void aetheris$replaceTitleScreen(CallbackInfo ci) {
+    private void aetheris$replaceTitleLayout(CallbackInfo ci) {
         if (!SodiumClientMod.CONFIG.customTitleScreen) {
             return;
         }
-        // Clear vanilla buttons to eliminate overlaps on any resolution/launcher
+        // Fully clear vanilla buttons so zero overlap occurs on PC or Zalith/mobile
         this.clearChildren();
+        aetheris$buttons.clear();
+        aetheris$fade = 0f;
 
-        int panelW = Math.min(260, this.width - 24);
-        int btnW = panelW - 28;
-        int btnH = 20;
-        int gap = 5;
-        int totalBtnsH = 6 * btnH + 5 * gap;
-        int startY = Math.max(58, (this.height - totalBtnsH) / 2 + 12);
-        int btnX = (this.width - btnW) / 2;
+        boolean compact = this.height < 260;
+        int pad = 12;
+        int gap = compact ? 4 : 5;
+        int btnH = Math.max(17, Math.min(21, (this.height - 108) / (compact ? 5 : 8)));
+        int headerH = compact ? 28 : 42;
 
-        addDrawableChild(ButtonWidget.builder(Text.literal("§f§lSINGLEPLAYER"),
-                btn -> { if (this.client != null) this.client.setScreen(new SelectWorldScreen(this)); })
-                .dimensions(btnX, startY, btnW, btnH).build());
+        if (compact) {
+            aetheris$cardW = Math.max(230, Math.min(340, this.width - 28));
+            int colW = (aetheris$cardW - pad * 2 - gap) / 2;
+            int rows = 4; // 6 buttons in 2 cols + Quit wide
+            aetheris$cardH = headerH + rows * btnH + (rows - 1) * gap + pad;
+            aetheris$cardX = (this.width - aetheris$cardW) / 2;
+            aetheris$cardY = Math.max(28, (this.height - aetheris$cardH) / 2);
 
-        addDrawableChild(ButtonWidget.builder(Text.literal("§f§lMULTIPLAYER"),
-                btn -> { if (this.client != null) this.client.setScreen(new MultiplayerScreen(this)); })
-                .dimensions(btnX, startY + (btnH + gap), btnW, btnH).build());
+            int lx = aetheris$cardX + pad;
+            int rx = lx + colW + gap;
+            int y = aetheris$cardY + headerH;
 
-        addDrawableChild(ButtonWidget.builder(Text.literal("§b§lAETHERIS CLICKGUI §7(RSHIFT)"),
-                btn -> { if (this.client != null) this.client.setScreen(new ClientScreen()); })
-                .dimensions(btnX, startY + 2 * (btnH + gap), btnW, btnH).build());
+            addTitleBtn(lx, y, colW, btnH, "Singleplayer", "▶", AetherisButton.Style.PRIMARY,
+                    () -> { if (this.client != null) this.client.setScreen(new SelectWorldScreen(this)); });
+            addTitleBtn(rx, y, colW, btnH, "Multiplayer", "◎", AetherisButton.Style.SECONDARY,
+                    () -> { if (this.client != null) this.client.setScreen(new MultiplayerScreen(this)); });
+            y += btnH + gap;
+            addTitleBtn(lx, y, colW, btnH, "Aetheris Modules", "◈", AetherisButton.Style.PRIMARY,
+                    () -> { if (this.client != null) this.client.setScreen(new AetherisClickGui(this)); });
+            addTitleBtn(rx, y, colW, btnH, "Cosmetics", "✦", AetherisButton.Style.SECONDARY,
+                    () -> { if (this.client != null) this.client.setScreen(new AetherisClickGui(this, ModuleCategory.VISUALS)); });
+            y += btnH + gap;
+            addTitleBtn(lx, y, colW, btnH, "Mods", "⊞", AetherisButton.Style.SECONDARY,
+                    () -> SodiumClientMod.openModsScreen(this));
+            addTitleBtn(rx, y, colW, btnH, "Options", "⚙", AetherisButton.Style.SECONDARY,
+                    () -> { if (this.client != null && this.client.options != null) this.client.setScreen(new OptionsScreen(this, this.client.options)); });
+            y += btnH + gap;
+            addTitleBtn(lx, y, aetheris$cardW - pad * 2, btnH, "Quit", "✕", AetherisButton.Style.DANGER,
+                    () -> { if (this.client != null) this.client.scheduleStop(); });
+        } else {
+            aetheris$cardW = Math.max(206, Math.min(268, this.width - 32));
+            int bw = aetheris$cardW - pad * 2;
+            int rows = 7;
+            aetheris$cardH = headerH + rows * btnH + (rows - 1) * gap + pad + 2;
+            aetheris$cardX = (this.width - aetheris$cardW) / 2;
+            aetheris$cardY = Math.max(30, (this.height - aetheris$cardH) / 2 + 4);
 
-        addDrawableChild(ButtonWidget.builder(Text.literal("§d§lCOSMETICS"),
-                btn -> { if (this.client != null) this.client.setScreen(new ClientScreen(ClientScreen.Tab.COSMETICS)); })
-                .dimensions(btnX, startY + 3 * (btnH + gap), btnW, btnH).build());
+            int bx = aetheris$cardX + pad;
+            int y = aetheris$cardY + headerH;
 
-        addDrawableChild(ButtonWidget.builder(Text.literal("§fOPTIONS"),
-                btn -> { if (this.client != null && this.client.options != null) this.client.setScreen(new OptionsScreen(this, this.client.options)); })
-                .dimensions(btnX, startY + 4 * (btnH + gap), btnW, btnH).build());
+            addTitleBtn(bx, y, bw, btnH, "Singleplayer", "▶", AetherisButton.Style.PRIMARY,
+                    () -> { if (this.client != null) this.client.setScreen(new SelectWorldScreen(this)); });
+            y += btnH + gap;
+            addTitleBtn(bx, y, bw, btnH, "Multiplayer", "◎", AetherisButton.Style.SECONDARY,
+                    () -> { if (this.client != null) this.client.setScreen(new MultiplayerScreen(this)); });
+            y += btnH + gap;
+            addTitleBtn(bx, y, bw, btnH, "Aetheris Modules", "◈", AetherisButton.Style.PRIMARY,
+                    () -> { if (this.client != null) this.client.setScreen(new AetherisClickGui(this)); });
+            y += btnH + gap;
+            addTitleBtn(bx, y, bw, btnH, "Cosmetics", "✦", AetherisButton.Style.SECONDARY,
+                    () -> { if (this.client != null) this.client.setScreen(new AetherisClickGui(this, ModuleCategory.VISUALS)); });
+            y += btnH + gap;
+            addTitleBtn(bx, y, bw, btnH, "Mods", "⊞", AetherisButton.Style.SECONDARY,
+                    () -> SodiumClientMod.openModsScreen(this));
+            y += btnH + gap;
+            addTitleBtn(bx, y, bw, btnH, "Options", "⚙", AetherisButton.Style.SECONDARY,
+                    () -> { if (this.client != null && this.client.options != null) this.client.setScreen(new OptionsScreen(this, this.client.options)); });
+            y += btnH + gap;
+            addTitleBtn(bx, y, bw, btnH, "Quit", "✕", AetherisButton.Style.DANGER,
+                    () -> { if (this.client != null) this.client.scheduleStop(); });
+        }
+    }
 
-        addDrawableChild(ButtonWidget.builder(Text.literal("§cQUIT"),
-                btn -> { if (this.client != null) this.client.scheduleStop(); })
-                .dimensions(btnX, startY + 5 * (btnH + gap), btnW, btnH).build());
+    @Unique
+    private void addTitleBtn(int x, int y, int w, int h, String label, String glyph,
+                             AetherisButton.Style style, Runnable action) {
+        AetherisButton btn = new AetherisButton(x, y, w, h, label, glyph, style, action).radius(6f);
+        aetheris$buttons.add(btn);
+        addDrawableChild(btn);
     }
 
     @Inject(method = "render", at = @At("HEAD"), cancellable = true)
-    private void aetheris$renderGlassTitleScreen(DrawContext context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
+    private void aetheris$renderObsidianTitleScreen(DrawContext ctx, int mouseX, int mouseY, float delta, CallbackInfo ci) {
         if (!SodiumClientMod.CONFIG.customTitleScreen) {
             return;
         }
         ci.cancel();
 
-        // Deep midnight-blue / obsidian gradient background
-        context.fillGradient(0, 0, this.width, this.height, 0xFF060913, 0xFF140B24);
+        AetherisRender.beginFrame();
+        aetheris$fade = AetherisRender.lerp(aetheris$fade, 1.0f, 10f);
+        float alpha = AetherisRender.easeOutCubic(aetheris$fade);
 
-        // Subtle animated glow line
-        float pulse = (float) (0.5 + 0.5 * Math.sin(Util.getMeasuringTimeMs() * 0.002));
-        int glowAlpha = (int) (35 + pulse * 45);
-        context.fillGradient(0, 0, this.width, this.height / 3, (glowAlpha << 24) | 0x00F0FF, 0x00000000);
+        // Live panorama softly dimmed beneath obsidian ambient glows
+        try {
+            this.renderPanoramaBackground(ctx, delta);
+        } catch (Throwable ignored) {
+            // Safe fallback on environments without panorama loaded
+        }
+        AetherisRender.flush(ctx);
+        AetherisRender.drawAmbientBackdrop(ctx, this.width, this.height, true);
 
-        // Top bar (zero overlap on any resolution)
-        context.fill(0, 0, this.width, 22, 0xCC070B14);
-        context.fill(0, 22, this.width / 2, 23, 0xFF00F0FF);
-        context.fill(this.width / 2, 22, this.width, 23, 0xFFB800FF);
+        // Top-left & Top-right safe pill badges (far from bottom-left launcher text)
+        String leftBadge = "Aetheris Client v5.0 • 1.21.1";
+        String rightBadge = SodiumClientMod.getDisplayPlayerName(this.client) + " • By " + SodiumClientMod.CONFIG.creditName;
+        int leftW = AetherisCard.measurePillWidth(this.textRenderer, leftBadge, true);
+        int rightW = AetherisCard.measurePillWidth(this.textRenderer, rightBadge, false);
+        if (leftW + rightW + 24 > this.width) {
+            leftBadge = "Aetheris v5.0";
+            rightBadge = "By " + SodiumClientMod.CONFIG.creditName;
+            leftW = AetherisCard.measurePillWidth(this.textRenderer, leftBadge, true);
+            rightW = AetherisCard.measurePillWidth(this.textRenderer, rightBadge, false);
+        }
+        AetherisCard.drawPill(ctx, this.textRenderer, 8f, 7f, leftBadge, true, alpha);
+        AetherisCard.drawPill(ctx, this.textRenderer, this.width - rightW - 8f, 7f, rightBadge, false, alpha);
 
-        context.drawTextWithShadow(this.textRenderer,
-                Text.literal("§b§lAETHERIS CLIENT v4.0 §8| §fFabric 1.21.1"),
-                8, 7, 0xFFFFFF);
+        // Centered Obsidian Glass Card
+        AetherisCard.draw(ctx, aetheris$cardX, aetheris$cardY, aetheris$cardW, aetheris$cardH,
+                11f, false, true, AetherisTheme.GLASS_PANEL, alpha);
 
-        String credit = "§7Created by §d" + SodiumClientMod.CONFIG.creditName;
-        int creditW = this.textRenderer.getWidth(credit);
-        context.drawTextWithShadow(this.textRenderer,
-                Text.literal(credit),
-                this.width - creditW - 8, 7, 0xFFFFFF);
+        // Card Header with crisp mini crystal emblem
+        boolean compact = this.height < 260;
+        if (!compact) {
+            AetherisRender.drawAetherisCrystal(ctx, this.width * 0.5f, aetheris$cardY + 18f, 9f, Util.getMeasuringTimeMs());
+            ctx.drawCenteredTextWithShadow(this.textRenderer,
+                    "§b§lAETHERIS §fCLIENT", this.width / 2, aetheris$cardY + 30,
+                    AetherisTheme.withAlpha(AetherisTheme.TEXT_PRIMARY, alpha));
+        } else {
+            ctx.drawCenteredTextWithShadow(this.textRenderer,
+                    "§b§lAETHERIS §fCLIENT v5.0", this.width / 2, aetheris$cardY + 11,
+                    AetherisTheme.withAlpha(AetherisTheme.TEXT_PRIMARY, alpha));
+        }
 
-        // Centered frosted glassmorphism panel
-        int panelW = Math.min(260, this.width - 24);
-        int btnH = 20;
-        int gap = 5;
-        int totalBtnsH = 6 * btnH + 5 * gap;
-        int startY = Math.max(58, (this.height - totalBtnsH) / 2 + 12);
-        int panelX = (this.width - panelW) / 2;
-        int panelY = startY - 30;
-        int panelH = totalBtnsH + 44;
-
-        context.fill(panelX, panelY, panelX + panelW, panelY + panelH, 0xB80B1020);
-        // Neon cyan & violet borders
-        context.fill(panelX, panelY, panelX + panelW, panelY + 2, 0xFF00F0FF);
-        context.fill(panelX, panelY + panelH - 2, panelX + panelW, panelY + panelH, 0xFFB800FF);
-        context.fill(panelX, panelY, panelX + 1, panelY + panelH, 0xFF00F0FF);
-        context.fill(panelX + panelW - 1, panelY, panelX + panelW, panelY + panelH, 0xFFB800FF);
-
-        context.drawCenteredTextWithShadow(this.textRenderer,
-                Text.literal("§b§lAETHERIS §d§lCLIENT"),
-                this.width / 2, panelY + 11, 0xFFFFFF);
-
-        // Render our widgets
-        super.render(context, mouseX, mouseY, delta);
+        for (AetherisButton b : aetheris$buttons) {
+            b.setAlphaFactor(alpha);
+        }
+        for (Drawable d : ((ScreenAccessor) this).aetheris$getDrawables()) {
+            d.render(ctx, mouseX, mouseY, delta);
+        }
     }
 }

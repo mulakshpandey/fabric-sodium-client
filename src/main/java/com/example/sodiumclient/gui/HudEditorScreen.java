@@ -2,74 +2,140 @@ package com.example.sodiumclient.gui;
 
 import com.example.sodiumclient.SodiumClientMod;
 import com.example.sodiumclient.config.ClientConfig;
+import com.example.sodiumclient.hud.HudOverlay;
+import com.example.sodiumclient.ui.AetherisRender;
+import com.example.sodiumclient.ui.AetherisTheme;
+import com.example.sodiumclient.ui.widget.AetherisButton;
+import com.example.sodiumclient.ui.widget.AetherisCard;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.text.Text;
 
+/**
+ * Interactive translucent HUD Layout Editor: drag, 4px-snap, resize via corner handle, and reset.
+ */
 public class HudEditorScreen extends Screen {
-    private boolean draggingHud = false;
-    private boolean draggingKeys = false;
+    private enum BoxId { NONE, HUD, KEYSTROKES, ARMOR, POTION }
+
+    private final Screen parent;
+    private BoxId activeBox = BoxId.NONE;
+    private boolean resizing = false;
     private int dragOffX = 0;
     private int dragOffY = 0;
+    private float startScale = 1.0f;
+    private double startMouseX = 0;
 
     public HudEditorScreen() {
+        this(null);
+    }
+
+    public HudEditorScreen(Screen parent) {
         super(Text.literal("Aetheris HUD Layout Editor"));
+        this.parent = parent;
     }
 
     @Override
     protected void init() {
-        addDrawableChild(ButtonWidget.builder(Text.literal("§eReset Layout"), btn -> {
-            ClientConfig c = SodiumClientMod.CONFIG;
-            c.hudX = 8;
-            c.hudY = 8;
-            c.keystrokesX = 8;
-            c.keystrokesY = 140;
-            c.save();
-        }).dimensions(this.width / 2 - 110, this.height - 30, 104, 20).build());
+        this.clearChildren();
+        int btnY = this.height - 30;
+        int btnW = Math.min(116, (this.width - 36) / 2);
+        addDrawableChild(new AetherisButton(
+                this.width / 2 - btnW - 5, btnY, btnW, 20,
+                "Reset Layout", AetherisButton.Style.SECONDARY,
+                () -> SodiumClientMod.CONFIG.resetHudLayout()
+        ));
+        addDrawableChild(new AetherisButton(
+                this.width / 2 + 5, btnY, btnW, 20,
+                "Done", AetherisButton.Style.PRIMARY,
+                this::close
+        ));
+    }
 
-        addDrawableChild(ButtonWidget.builder(Text.literal("§aDone"), btn -> {
-            SodiumClientMod.CONFIG.save();
-            this.close();
-        }).dimensions(this.width / 2 + 6, this.height - 30, 104, 20).build());
+    private int[] getBoxRect(BoxId id, ClientConfig c) {
+        return switch (id) {
+            case HUD -> new int[]{c.hudX, c.hudY, Math.round(HudOverlay.getLastHudW() * c.hudScale), Math.round(HudOverlay.getLastHudH() * c.hudScale)};
+            case KEYSTROKES -> new int[]{c.keystrokesX, c.keystrokesY, Math.round(64 * c.keystrokesScale), Math.round(74 * c.keystrokesScale)};
+            case ARMOR -> new int[]{HudOverlay.resolveArmorX(c, this.width), HudOverlay.resolveArmorY(c, this.height), Math.round(54 * c.armorScale), Math.round(74 * c.armorScale)};
+            case POTION -> new int[]{HudOverlay.resolvePotionX(c, this.width), HudOverlay.resolvePotionY(c, this.height), Math.round(104 * c.potionScale), Math.round(44 * c.potionScale)};
+            default -> new int[]{0, 0, 0, 0};
+        };
+    }
+
+    private float getScale(BoxId id, ClientConfig c) {
+        return switch (id) {
+            case HUD -> c.hudScale;
+            case KEYSTROKES -> c.keystrokesScale;
+            case ARMOR -> c.armorScale;
+            case POTION -> c.potionScale;
+            default -> 1f;
+        };
+    }
+
+    private void setScale(BoxId id, ClientConfig c, float scale) {
+        float clamped = AetherisRender.clamp(scale, 0.7f, 1.6f);
+        switch (id) {
+            case HUD -> c.hudScale = clamped;
+            case KEYSTROKES -> c.keystrokesScale = clamped;
+            case ARMOR -> c.armorScale = clamped;
+            case POTION -> c.potionScale = clamped;
+            default -> {}
+        }
+    }
+
+    private void setPos(BoxId id, ClientConfig c, int x, int y, int bw, int bh) {
+        int sx = Math.max(0, Math.min(Math.max(0, this.width - bw), (x / 4) * 4));
+        int sy = Math.max(0, Math.min(Math.max(0, this.height - bh), (y / 4) * 4));
+        switch (id) {
+            case HUD -> { c.hudX = sx; c.hudY = sy; }
+            case KEYSTROKES -> { c.keystrokesX = sx; c.keystrokesY = sy; }
+            case ARMOR -> { c.armorX = sx; c.armorY = sy; }
+            case POTION -> { c.potionX = sx; c.potionY = sy; }
+            default -> {}
+        }
     }
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (super.mouseClicked(mouseX, mouseY, button)) {
+            return true;
+        }
         if (button == 0) {
             ClientConfig c = SodiumClientMod.CONFIG;
-            if (mouseX >= c.hudX && mouseX <= c.hudX + 120 && mouseY >= c.hudY && mouseY <= c.hudY + 68) {
-                draggingHud = true;
-                dragOffX = (int) mouseX - c.hudX;
-                dragOffY = (int) mouseY - c.hudY;
-                return true;
-            }
-            if (mouseX >= c.keystrokesX && mouseX <= c.keystrokesX + 68 && mouseY >= c.keystrokesY && mouseY <= c.keystrokesY + 48) {
-                draggingKeys = true;
-                dragOffX = (int) mouseX - c.keystrokesX;
-                dragOffY = (int) mouseY - c.keystrokesY;
-                return true;
+            BoxId[] order = {BoxId.POTION, BoxId.ARMOR, BoxId.KEYSTROKES, BoxId.HUD};
+            for (BoxId id : order) {
+                int[] r = getBoxRect(id, c);
+                int hx = r[0] + r[2];
+                int hy = r[1] + r[3];
+                if (mouseX >= hx - 10 && mouseX <= hx + 4 && mouseY >= hy - 10 && mouseY <= hy + 4) {
+                    activeBox = id;
+                    resizing = true;
+                    startMouseX = mouseX;
+                    startScale = getScale(id, c);
+                    return true;
+                }
+                if (mouseX >= r[0] && mouseX <= r[0] + r[2] && mouseY >= r[1] && mouseY <= r[1] + r[3]) {
+                    activeBox = id;
+                    resizing = false;
+                    dragOffX = (int) mouseX - r[0];
+                    dragOffY = (int) mouseY - r[1];
+                    return true;
+                }
             }
         }
-        return super.mouseClicked(mouseX, mouseY, button);
+        return false;
     }
 
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double deltaX, double deltaY) {
-        ClientConfig c = SodiumClientMod.CONFIG;
-        if (draggingHud) {
-            int nx = (int) mouseX - dragOffX;
-            int ny = (int) mouseY - dragOffY;
-            // Snap to 4px grid
-            c.hudX = Math.max(0, Math.min(this.width - 60, (nx / 4) * 4));
-            c.hudY = Math.max(0, Math.min(this.height - 40, (ny / 4) * 4));
-            return true;
-        }
-        if (draggingKeys) {
-            int nx = (int) mouseX - dragOffX;
-            int ny = (int) mouseY - dragOffY;
-            c.keystrokesX = Math.max(0, Math.min(this.width - 68, (nx / 4) * 4));
-            c.keystrokesY = Math.max(0, Math.min(this.height - 48, (ny / 4) * 4));
+        if (activeBox != BoxId.NONE) {
+            ClientConfig c = SodiumClientMod.CONFIG;
+            if (resizing) {
+                float deltaScale = (float) ((mouseX - startMouseX) / 90.0);
+                setScale(activeBox, c, startScale + deltaScale);
+            } else {
+                int[] r = getBoxRect(activeBox, c);
+                setPos(activeBox, c, (int) mouseX - dragOffX, (int) mouseY - dragOffY, r[2], r[3]);
+            }
             return true;
         }
         return super.mouseDragged(mouseX, mouseY, button, deltaX, deltaY);
@@ -77,37 +143,65 @@ public class HudEditorScreen extends Screen {
 
     @Override
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
-        if (draggingHud || draggingKeys) {
-            draggingHud = false;
-            draggingKeys = false;
+        if (activeBox != BoxId.NONE) {
+            activeBox = BoxId.NONE;
+            resizing = false;
             SodiumClientMod.CONFIG.save();
+            return true;
         }
         return super.mouseReleased(mouseX, mouseY, button);
     }
 
     @Override
-    public void render(DrawContext context, int mouseX, int mouseY, float delta) {
-        context.fill(0, 0, this.width, this.height, 0x88060913);
-        context.drawCenteredTextWithShadow(this.textRenderer,
-                Text.literal("§b§lHUD LAYOUT EDITOR §7— Drag boxes to reposition (4px snap)"),
-                this.width / 2, 10, 0xFFFFFF);
+    public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
+        AetherisRender.beginFrame();
+        // Keep game world clearly visible behind translucent editor
+        AetherisRender.fillRectGradient(ctx, 0, 0, this.width, this.height,
+                AetherisTheme.withAlpha(0xFF060913, 0.42f),
+                AetherisTheme.withAlpha(0xFF060913, 0.42f),
+                AetherisTheme.withAlpha(0xFF090616, 0.48f),
+                AetherisTheme.withAlpha(0xFF060913, 0.42f));
+
+        // Top instructional pill
+        String hint = "Drag HUD cards to move (4px snap) • Drag corner dot to resize";
+        int pw = AetherisCard.measurePillWidth(this.textRenderer, hint, true);
+        AetherisCard.drawPill(ctx, this.textRenderer, (this.width - pw) * 0.5f, 10f, hint, true, 0.96f);
 
         ClientConfig c = SodiumClientMod.CONFIG;
+        drawEditorBox(ctx, BoxId.HUD, c, "Main HUD", "FPS • Ping • XYZ", mouseX, mouseY);
+        drawEditorBox(ctx, BoxId.KEYSTROKES, c, "Keystrokes", "WASD • LMB/RMB", mouseX, mouseY);
+        drawEditorBox(ctx, BoxId.ARMOR, c, "Armor HUD", "Durability", mouseX, mouseY);
+        drawEditorBox(ctx, BoxId.POTION, c, "Potion HUD", "Active Effects", mouseX, mouseY);
 
-        // Main HUD box
-        context.fill(c.hudX, c.hudY, c.hudX + 120, c.hudY + 68, 0xAA0C1222);
-        context.drawBorder(c.hudX, c.hudY, 120, 68, 0xFF00F0FF);
-        context.drawTextWithShadow(this.textRenderer, Text.literal("§bMain HUD"), c.hudX + 6, c.hudY + 6, 0xFFFFFF);
-        context.drawTextWithShadow(this.textRenderer, Text.literal("§7FPS / Ping / XYZ"), c.hudX + 6, c.hudY + 18, 0xCCCCCC);
-        context.drawTextWithShadow(this.textRenderer, Text.literal("§8Drag me"), c.hudX + 6, c.hudY + 34, 0xAAAAAA);
+        super.render(ctx, mouseX, mouseY, delta);
+    }
 
-        // Keystrokes box
-        context.fill(c.keystrokesX, c.keystrokesY, c.keystrokesX + 68, c.keystrokesY + 48, 0xAA0C1222);
-        context.drawBorder(c.keystrokesX, c.keystrokesY, 68, 48, 0xFFB800FF);
-        context.drawCenteredTextWithShadow(this.textRenderer, Text.literal("§dW A S D"), c.keystrokesX + 34, c.keystrokesY + 12, 0xFFFFFF);
-        context.drawCenteredTextWithShadow(this.textRenderer, Text.literal("§8Keystrokes"), c.keystrokesX + 34, c.keystrokesY + 28, 0xAAAAAA);
+    private void drawEditorBox(DrawContext ctx, BoxId id, ClientConfig c, String title, String sub, int mx, int my) {
+        int[] r = getBoxRect(id, c);
+        boolean active = (activeBox == id);
+        boolean hovered = mx >= r[0] && mx <= r[0] + r[2] && my >= r[1] && my <= r[1] + r[3];
+        AetherisCard.draw(ctx, r[0], r[1], r[2], r[3], 6f, active || hovered, true, AetherisTheme.GLASS_PANEL, 0.88f);
 
-        super.render(context, mouseX, mouseY, delta);
+        String sc = String.format("%.2fx", getScale(id, c));
+        ctx.drawTextWithShadow(this.textRenderer, title, r[0] + 5, r[1] + 6, AetherisTheme.TEXT_PRIMARY);
+        if (r[3] >= 36) {
+            ctx.drawTextWithShadow(this.textRenderer, this.textRenderer.trimToWidth(sub, Math.max(12, r[2] - 10)),
+                    r[0] + 5, r[1] + 18, AetherisTheme.TEXT_MUTED);
+        }
+        ctx.drawTextWithShadow(this.textRenderer, sc, r[0] + 5, r[1] + r[3] - 12, AetherisTheme.accentPrimary());
+
+        // Bottom-right resize grip dot
+        AetherisRender.flush(ctx);
+        AetherisRender.fillCircle(ctx, r[0] + r[2] - 4, r[1] + r[3] - 4, 3.6f, 12,
+                active && resizing ? AetherisTheme.TEXT_PRIMARY : AetherisTheme.accentSecondary());
+    }
+
+    @Override
+    public void close() {
+        SodiumClientMod.CONFIG.save();
+        if (this.client != null) {
+            this.client.setScreen(parent);
+        }
     }
 
     @Override

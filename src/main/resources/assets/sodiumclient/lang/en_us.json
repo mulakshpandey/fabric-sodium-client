@@ -1,8 +1,8 @@
 {
-  "category.sodiumclient.main": "Aetheris Client",
-  "key.sodiumclient.open_gui": "Open Client GUI",
+  "category.sodiumclient.main": "Aetheris Client v5.0",
+  "key.sodiumclient.open_gui": "Open Aetheris ClickGUI",
   "key.sodiumclient.toggle_hud": "Toggle HUD",
   "key.sodiumclient.toggle_fullbright": "Toggle Fullbright",
   "key.sodiumclient.toggle_sprint": "Toggle Sprint",
-  "key.sodiumclient.zoom": "Zoom"
+  "key.sodiumclient.zoom": "Camera Zoom"
 }

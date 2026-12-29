@@ -1,0 +1,28 @@
+package com.example.sodiumclient.mixin;
+
+import com.example.sodiumclient.SodiumClientMod;
+import com.mojang.blaze3d.systems.RenderSystem;
+import net.minecraft.block.enums.CameraSubmersionType;
+import net.minecraft.client.render.BackgroundRenderer;
+import net.minecraft.client.render.Camera;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+/**
+ * Clear Water fog boost: pushes underwater fog far back for crisp visibility.
+ */
+@Mixin(BackgroundRenderer.class)
+public abstract class BackgroundRendererMixin {
+    @Inject(method = "applyFog", at = @At("TAIL"))
+    private static void aetheris$clearWaterFog(Camera camera, BackgroundRenderer.FogType fogType,
+                                               float viewDistance, boolean thickFog, float tickDelta,
+                                               CallbackInfo ci) {
+        if (SodiumClientMod.CONFIG.isEnabled("clear_water")
+                && camera.getSubmersionType() == CameraSubmersionType.WATER) {
+            RenderSystem.setShaderFogStart(viewDistance * 0.85f);
+            RenderSystem.setShaderFogEnd(viewDistance * 1.4f);
+        }
+    }
+}
