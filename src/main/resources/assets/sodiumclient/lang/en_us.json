@@ -1,6 +1,8 @@
 {
-  "category.sodiumclient.main": "Sodium Client",
+  "category.sodiumclient.main": "Sodium Client v2",
+  "key.sodiumclient.open_gui": "Open Client GUI",
   "key.sodiumclient.toggle_hud": "Toggle HUD",
   "key.sodiumclient.toggle_fullbright": "Toggle Fullbright",
+  "key.sodiumclient.toggle_sprint": "Toggle Sprint",
   "key.sodiumclient.zoom": "Zoom"
 }
